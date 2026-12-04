@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Palmarès - Concours des Clubs de l'Indre</title>
+    <link rel="icon" href="logo.png">
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        .filters {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .filters label {
+            font-size: .85rem;
+            font-weight: 600;
+            color: var(--text-light);
+        }
+
+        .filters select {
+            margin-left: 4px;
+        }
+
+        .print-header {
+            display: none;
+        }
+
+        @media print {
+            .print-header {
+                display: block;
+                text-align: center;
+                margin-bottom: 16px;
+            }
+
+            .print-header img {
+                height: 60px;
+            }
+
+            .print-header h1 {
+                color: #042247;
+                margin: 4px 0;
+                font-size: 1.4rem;
+            }
+
+            .print-header .meta {
+                color: #555;
+                font-size: .9rem;
+            }
+
+            table.rtable {
+                font-size: .75rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="print-header">
+        <img src="logo.png" alt="">
+        <h1 id="printTitle"></h1>
+        <div class="meta" id="printMeta"></div>
+    </div>
+
+    <div class="container">
+        <header class="top no-print">
+            <img src="logo.png" alt="Logo">
+            <div style="text-align:center; flex:1;">
+                <h1>Palmarès</h1>
+                <div class="sub" id="challengeSub"></div>
+            </div>
+            <img src="logo.png" alt="" style="visibility:hidden;">
+        </header>
+
+        <div class="card no-print">
+            <div class="filters">
+                <label>Saison : <select id="seasonSelect" onchange="onSeasonChange()"></select></label>
+                <label>Vue : <select id="viewSelect" onchange="onViewChange()">
+                        <option value="general">🏆 Classement général</option>
+                        <option value="concours">📍 Résultats d'un concours</option>
+                    </select></label>
+                <label id="uptoWrap">Situation après : <select id="uptoSelect" onchange="render()"></select></label>
+                <label id="concoursWrap" style="display:none;">Concours : <select id="concoursSelect"
+                        onchange="render()"></select></label>
+                <label>Afficher : <select id="partSelect" onchange="render()">
+                        <option value="">Tout (individuel + équipes)</option>
+                        <option value="Classement individuel">Individuel seulement</option>
+                        <option value="Classement par équipes de clubs">Équipes seulement</option>
+                    </select></label>
+            </div>
+            <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn" id="pdfBtn" onclick="downloadPdf()">⬇️ Télécharger le PDF (individuel + équipes)</button>
+                <button class="btn secondary" onclick="window.print()">🖨️ Imprimer</button>
+            </div>
+        </div>
+
+        <div id="resultsArea">
+            <div class="no-data">Chargement...</div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="firebase-init.js"></script>
+    <script src="ranking.js"></script>
+    <script src="report.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(location.search);
+        document.getElementById('challengeSub').textContent = CONFIG.challengeName;
+        document.getElementById('printTitle').textContent = CONFIG.challengeName;
+
+        let seasonsCache = {};
+        let currentSeason = urlParams.get('season');
+        let currentDoc = null;
+
+        db.ref(ROOT).on('value', snap => {
+            seasonsCache = snap.val() || {};
+            const keys = Object.keys(seasonsCache).sort().reverse();
+            const sel = document.getElementById('seasonSelect');
+            sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(seasonLabel(k))}</option>`).join('');
+            if (!currentSeason || !seasonsCache[currentSeason]) currentSeason = keys[0] || null;
+            if (currentSeason) sel.value = currentSeason;
+            populateSelects();
+            render();
+        });
+
+        function seasonLabel(k) { return (seasonsCache[k] && seasonsCache[k].config && seasonsCache[k].config.label) || k; }
+
+        // Liste des concours de la saison, triés, au format attendu par ranking.js
+        function getConcoursList() {
+            if (!currentSeason || !seasonsCache[currentSeason]) return [];
+            const all = seasonsCache[currentSeason].concours || {};
+            return Object.keys(all)
+                .map(k => ({
+                    key: k, config: all[k].config || {},
+                    order: (all[k].config && all[k].config.order) || 0,
+                    shooters: Object.values(all[k].shooters || {})
+                }))
+                .sort((a, b) => a.order - b.order);
+        }
+
+        function populateSelects() {
+            const list = getConcoursList();
+            const prevUpto = document.getElementById('uptoSelect').value;
+            document.getElementById('uptoSelect').innerHTML =
+                '<option value="auto">Dernier concours disputé</option>' +
+                list.map((c, i) => `<option value="${i + 1}">${esc(c.key)} - ${esc(concoursLabel(c))}</option>`).join('');
+            if ([...document.getElementById('uptoSelect').options].some(o => o.value === prevUpto)) document.getElementById('uptoSelect').value = prevUpto;
+            const prevC = document.getElementById('concoursSelect').value;
+            document.getElementById('concoursSelect').innerHTML =
+                list.map(c => `<option value="${esc(c.key)}">${esc(c.key)} - ${esc(concoursLabel(c))}</option>`).join('');
+            const wanted = prevC || urlParams.get('concours');
+            if (wanted && list.some(c => c.key === wanted)) document.getElementById('concoursSelect').value = wanted;
+        }
+
+        function onSeasonChange() {
+            currentSeason = document.getElementById('seasonSelect').value;
+            populateSelects(); render();
+        }
+        function onViewChange() {
+            const v = document.getElementById('viewSelect').value;
+            document.getElementById('uptoWrap').style.display = v === 'general' ? 'inline' : 'none';
+            document.getElementById('concoursWrap').style.display = v === 'concours' ? 'inline' : 'none';
+            render();
+        }
+
+        function render() {
+            const area = document.getElementById('resultsArea');
+            if (!currentSeason) { area.innerHTML = '<div class="no-data">Aucune saison disponible.</div>'; currentDoc = null; return; }
+            const list = getConcoursList();
+            const label = seasonLabel(currentSeason);
+            const view = document.getElementById('viewSelect').value;
+
+            if (view === 'concours') {
+                const c = list.find(x => x.key === document.getElementById('concoursSelect').value);
+                if (!c) { area.innerHTML = '<div class="no-data">Concours introuvable.</div>'; currentDoc = null; return; }
+                currentDoc = buildConcoursDoc(label, c);
+            } else {
+                const upto = document.getElementById('uptoSelect').value;
+                const count = upto === 'auto' ? lastPlayedCount(list) : parseInt(upto, 10);
+                if (!count) { area.innerHTML = '<div class="no-data">Aucun résultat pour le moment.</div>'; currentDoc = null; return; }
+                currentDoc = buildGeneralDoc(label, list.slice(0, count));
+            }
+            document.getElementById('printMeta').textContent = currentDoc.title + ' - ' + (currentDoc.subtitle || '');
+            area.innerHTML = '<h2 style="color:var(--primary-dark); margin:0 0 4px;">' + esc(currentDoc.title) + '</h2>' +
+                '<div style="color:var(--text-light); margin-bottom:12px;">' + esc(currentDoc.subtitle || '') + '</div>' +
+                docToHtml(currentDoc, { part: document.getElementById('partSelect').value || null });
+        }
+
+        async function downloadPdf() {
+            if (!currentDoc) return alert("Rien à exporter pour le moment.");
+            const btn = document.getElementById('pdfBtn');
+            btn.disabled = true;
+            try { await exportDocPdf(currentDoc); } finally { btn.disabled = false; }
+        }
+
+        // Pré-sélection via l'URL : ?season=2026-2027&concours=C2
+        if (urlParams.get('concours')) { document.getElementById('viewSelect').value = 'concours'; onViewChange(); }
+    </script>
+</body>
+
+</html>

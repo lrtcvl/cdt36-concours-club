@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Saisie - Concours des Clubs 36</title>
+    <link rel="icon" href="logo.png">
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        #loginOverlay {
+            position: fixed;
+            inset: 0;
+            background: var(--primary-dark);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        #loginOverlay .box {
+            background: #fff;
+            padding: 30px;
+            border-radius: 16px;
+            width: 320px;
+            text-align: center;
+        }
+
+        #loginOverlay input {
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        .add-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 8px;
+            align-items: end;
+        }
+
+        .add-grid label {
+            font-size: .75rem;
+            font-weight: 700;
+            color: var(--text-light);
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 3px;
+        }
+
+        .add-grid input,
+        .add-grid select {
+            width: 100%;
+        }
+
+        .row-shooter {
+            display: grid;
+            grid-template-columns: 90px 1.3fr 1.2fr 130px 90px 80px 70px;
+            gap: 8px;
+            align-items: center;
+            padding: 8px 6px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: .85rem;
+        }
+
+        .row-shooter input,
+        .row-shooter select {
+            width: 100%;
+            font-size: .85rem;
+            padding: 5px;
+        }
+
+        .row-shooter .score-in {
+            font-weight: 800;
+            text-align: right;
+        }
+
+        .grid-header {
+            font-weight: 700;
+            font-size: .75rem;
+            text-transform: uppercase;
+            color: var(--text-light);
+        }
+
+        .bad-cat {
+            border-color: #c0392b !important;
+            background: #fdecea;
+        }
+
+        .import-box {
+            border: 2px dashed var(--border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .hint {
+            font-size: .8rem;
+            color: var(--text-light);
+        }
+
+        .saved-flash {
+            color: #15803d;
+            font-weight: 700;
+            font-size: .85rem;
+            margin-left: 8px;
+        }
+
+        @media (max-width: 800px) {
+            .row-shooter {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .row-shooter.grid-header {
+                display: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="loginOverlay">
+        <div class="box">
+            <h2>🔒 Espace Admin</h2>
+            <input type="email" id="loginEmail" placeholder="Email">
+            <input type="password" id="loginPwd" placeholder="Mot de passe">
+            <button class="btn" style="width:100%" onclick="doLogin()">Se connecter</button>
+            <p id="loginError" style="color:#c0392b; font-size:.85rem;"></p>
+        </div>
+    </div>
+
+    <div class="container">
+        <header class="top">
+            <img src="logo.png" alt="Logo">
+            <div style="text-align:center; flex:1;">
+                <h1 id="compTitle">Saisie</h1>
+                <div class="sub" id="compSub"></div>
+            </div>
+            <a class="btn secondary" href="index_admin.html">⬅ Admin</a>
+        </header>
+
+        <div class="card">
+            <h2>✏️ Ajouter un tireur <span class="hint">(au fur et à mesure du concours)</span></h2>
+            <div style="margin-bottom:10px;">
+                <label class="hint" for="newSearch"><b>Tireur déjà connu cette saison ?</b> Tapez son nom et choisissez-le :
+                    licence, club et catégorie se remplissent seuls.</label>
+                <input type="text" id="newSearch" list="knownList" placeholder="🔎 Rechercher un tireur déjà saisi…"
+                    style="width:100%; margin-top:4px;" onchange="fillFromKnown()">
+                <datalist id="knownList"></datalist>
+                <datalist id="clubList"></datalist>
+            </div>
+            <div class="add-grid">
+                <div><label>NOM</label><input type="text" id="newNom" autocomplete="off"></div>
+                <div><label>Prénom</label><input type="text" id="newPrenom" autocomplete="off"></div>
+                <div><label>N° licence</label><input type="text" id="newLicence" autocomplete="off"></div>
+                <div><label>Club</label><input type="text" id="newClub" list="clubList" autocomplete="off"></div>
+                <div><label>Catégorie</label><select id="newCategorie"></select></div>
+                <div><label>Score</label><input type="number" step="0.1" min="0" id="newScore" placeholder="Total"></div>
+                <div><button class="btn" style="width:100%; justify-content:center;" onclick="addShooter()">+ Ajouter</button></div>
+            </div>
+            <p class="hint" style="margin-bottom:0;">Le score peut être renseigné plus tard dans la liste ci-dessous. Si le
+                tireur existe déjà dans ce concours, sa fiche est mise à jour.<span id="addFlash" class="saved-flash"></span></p>
+        </div>
+
+        <div class="card">
+            <h2>⚡ Import CSV ISISWEB <span class="hint">(optionnel)</span></h2>
+            <div class="import-box">
+                <p class="hint" style="margin-top:0;">
+                    Colonnes reconnues (séparateur <b>;</b>) :
+                    <code>NOM; PRENOM; LICENCE; ASSOCIATION NOM; CATÉGORIE E; EPREUVE; PLACE; SÉRIE 1…SÉRIE n; NOMBRE MOUCHES</code>
+                    (et <code>TOTAL</code> / <code>SCORE</code> si présent, sinon le score = somme des séries).<br>
+                    L'import peut être relancé à volonté : les tireurs déjà présents sont mis à jour, les nouveaux sont ajoutés.
+                </p>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="file" id="csvFileInput" accept=".csv,.txt">
+                    <input type="text" id="epreuveFilter" placeholder="Épreuve (optionnel, ex : 150)" style="width:220px;"
+                        title="Si renseigné, seules les lignes dont la colonne EPREUVE commence par cette valeur sont importées">
+                    <button class="btn" onclick="processCSVImport()">🚀 Importer</button>
+                    <span id="importLoader" style="display:none; color:var(--primary);">⏳ Import en cours...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>📋 Tireurs de ce concours (<span id="countShooters">0</span>)</h2>
+            <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; align-items:center;">
+                <input type="text" id="filterInput" placeholder="Filtrer (nom, club…)" oninput="renderShooters()" style="width:240px;">
+                <span class="hint">Les plus récemment ajoutés sont en haut. Modifier un score à la main efface le détail des
+                    séries importées.</span>
+            </div>
+            <div class="row-shooter grid-header">
+                <div>Licence</div>
+                <div>Nom Prénom</div>
+                <div>Club</div>
+                <div>Catégorie</div>
+                <div style="text-align:right;">Score</div>
+                <div>Statut</div>
+                <div></div>
+            </div>
+            <div id="shootersList"></div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="firebase-init.js"></script>
+    <script src="ranking.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(location.search);
+        const seasonKey = urlParams.get('season');
+        const concoursKey = urlParams.get('concours');
+        const seasonRef = db.ref(`${ROOT}/${seasonKey}/concours`);
+        const cRef = seasonRef.child(concoursKey);
+
+        document.getElementById('newCategorie').innerHTML =
+            '<option value="">— choisir —</option>' + CATEGORIES.map(c => `<option value="${c.code}">${c.label}</option>`).join('');
+
+        const auth = firebase.auth();
+        auth.onAuthStateChanged(u => { document.getElementById('loginOverlay').style.display = u ? 'none' : 'flex'; if (u) init(); });
+        function doLogin() {
+            const email = document.getElementById('loginEmail').value.trim();
+            const pwd = document.getElementById('loginPwd').value;
+            auth.signInWithEmailAndPassword(email, pwd).catch(e => document.getElementById('loginError').textContent = "Échec : " + e.message);
+        }
+        document.getElementById('loginPwd').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+        ['newNom', 'newPrenom', 'newLicence', 'newClub', 'newScore'].forEach(id =>
+            document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') addShooter(); }));
+
+        let allConcours = {};
+        let shootersData = [];   // tireurs de CE concours [{id, …}]
+        let knownShooters = {};  // tireurs connus de la saison : shooterKey → dernière fiche
+        let initialized = false;
+
+        function init() {
+            if (initialized) return; initialized = true;
+            if (!seasonKey || !concoursKey) { document.body.innerHTML = '<p style="padding:30px;">Paramètres manquants (season / concours).</p>'; return; }
+            seasonRef.on('value', snap => {
+                allConcours = snap.val() || {};
+                const c = allConcours[concoursKey];
+                if (!c) { document.getElementById('compTitle').textContent = 'Concours introuvable'; return; }
+                const cfg = c.config || {};
+                document.getElementById('compTitle').textContent = cfg.name || concoursKey;
+                document.getElementById('compSub').textContent =
+                    [seasonKey, fmtDate(cfg.date), cfg.location].filter(Boolean).join(' - ');
+                shootersData = Object.keys(c.shooters || {}).map(id => ({ id, ...c.shooters[id] }));
+                buildKnown();
+                renderShooters();
+            });
+        }
+
+        // Tireurs et clubs déjà vus sur la saison (ordre des concours : le plus récent l'emporte)
+        function buildKnown() {
+            knownShooters = {};
+            const clubs = new Set();
+            Object.keys(allConcours)
+                .sort((a, b) => (allConcours[a].config?.order || 0) - (allConcours[b].config?.order || 0))
+                .forEach(ck => Object.values(allConcours[ck].shooters || {}).forEach(s => {
+                    const k = shooterKey(s);
+                    if (k === '|') return;
+                    knownShooters[k] = s;
+                    if (s.club && s.club !== '-') clubs.add(s.club);
+                }));
+            const list = Object.values(knownShooters).sort((a, b) => displayName(a).localeCompare(displayName(b), 'fr'));
+            document.getElementById('knownList').innerHTML = list.map(s =>
+                `<option value="${esc(displayName(s))}">${esc(s.club || '')}</option>`).join('');
+            document.getElementById('clubList').innerHTML = [...clubs].sort((a, b) => a.localeCompare(b, 'fr'))
+                .map(c => `<option value="${esc(c)}">`).join('');
+        }
+
+        function fillFromKnown() {
+            const v = document.getElementById('newSearch').value.trim();
+            if (!v) return;
+            const s = Object.values(knownShooters).find(x => displayName(x).toLowerCase() === v.toLowerCase());
+            if (!s) return;
+            document.getElementById('newNom').value = s.lastName || '';
+            document.getElementById('newPrenom').value = s.firstName || '';
+            document.getElementById('newLicence').value = s.licence || '';
+            document.getElementById('newClub').value = (s.club && s.club !== '-') ? s.club : '';
+            const cat = mergedCategoryCode(s.category);
+            document.getElementById('newCategorie').value = isKnownCategory(cat) ? cat : '';
+            document.getElementById('newSearch').value = '';
+            document.getElementById('newScore').focus();
+        }
+
+        // ─── Liste (re-rendue sans casser la saisie en cours) ───
+        let pendingRender = false;
+        const listEl = document.getElementById('shootersList');
+        listEl.addEventListener('focusout', e => {
+            if (pendingRender && !listEl.contains(e.relatedTarget)) { pendingRender = false; setTimeout(renderShooters, 0); }
+        });
+
+        function renderShooters() {
+            const ae = document.activeElement;
+            if (ae && listEl.contains(ae) && /INPUT|SELECT/.test(ae.tagName)) { pendingRender = true; return; }
+            const q = normStr(document.getElementById('filterInput').value);
+            document.getElementById('countShooters').textContent = shootersData.length;
+            const rows = shootersData
+                .filter(s => !q || normStr(displayName(s) + ' ' + (s.club || '') + ' ' + (s.licence || '')).includes(q))
+                .sort((a, b) => (a.id < b.id ? 1 : -1)); // plus récents d'abord
+            if (!rows.length) { listEl.innerHTML = '<div class="no-data">Aucun tireur.</div>'; return; }
+
+            listEl.innerHTML = rows.map(s => {
+                const cat = mergedCategoryCode(s.category);
+                const known = isKnownCategory(cat);
+                const catOptions = (known ? '' : `<option value="${esc(cat)}" selected>? ${esc(cat || 'aucune')}</option>`) +
+                    CATEGORIES.map(c => `<option value="${c.code}" ${c.code === cat ? 'selected' : ''}>${c.label}</option>`).join('');
+                const st = s.status || 'OK';
+                const seriesInfo = (s.series && s.series.length) ? `<div class="hint">Séries : ${s.series.map(v => esc(fmtScore(v))).join(' - ')}${s.mouches ? ' · ' + esc(s.mouches) + ' mouches' : ''}</div>` : '';
+                return `<div class="row-shooter">
+      <div>${esc(s.licence || '-')}</div>
+      <div><b>${esc(displayName(s))}</b>${seriesInfo}</div>
+      <div><input type="text" value="${esc(s.club || '')}" list="clubList" onchange="updateField('${s.id}','club',this.value.trim())"></div>
+      <div><select class="${known ? '' : 'bad-cat'}" onchange="updateField('${s.id}','category',this.value)">${catOptions}</select></div>
+      <div><input class="score-in" type="number" step="0.1" min="0" value="${Number(s.score) ? Number(s.score) : ''}" placeholder="-" onchange="updateScore('${s.id}',this.value)"></div>
+      <div>
+        <select onchange="updateField('${s.id}','status',this.value)">
+          ${['OK', 'HM', 'DNF', 'DSQ', 'DNS'].map(x => `<option value="${x}" ${st === x ? 'selected' : ''}>${x}</option>`).join('')}
+        </select>
+      </div>
+      <button class="btn small danger" onclick="deleteShooter('${s.id}')">🗑️</button>
+    </div>`;
+            }).join('');
+        }
+
+        function touch() { cRef.child('config/lastUpdated').set(Date.now()); }
+        function updateField(id, field, value) { cRef.child('shooters/' + id).update({ [field]: value }); touch(); }
+        function updateScore(id, value) {
+            const v = parseFloat(String(value).replace(',', '.'));
+            cRef.child('shooters/' + id).update({ score: isNaN(v) ? 0 : round1(v), series: null, mouches: null });
+            touch();
+        }
+        function deleteShooter(id) {
+            const s = shootersData.find(x => x.id === id);
+            if (confirm(`Supprimer ${s ? displayName(s) : 'ce tireur'} de ce concours ?`)) { cRef.child('shooters/' + id).remove(); touch(); }
+        }
+
+        // ─── Ajout manuel ───
+        function addShooter() {
+            const nom = document.getElementById('newNom').value.trim().toUpperCase();
+            const prenom = document.getElementById('newPrenom').value.trim();
+            const licence = document.getElementById('newLicence').value.trim();
+            const club = document.getElementById('newClub').value.trim();
+            const category = document.getElementById('newCategorie').value;
+            const rawScore = document.getElementById('newScore').value;
+            if (!nom || !prenom) return alert("Nom et prénom requis.");
+            if (!club) return alert("Le club est requis (il sert aux classements par équipes).");
+            if (!category) return alert("Choisissez la catégorie.");
+            const score = rawScore === '' ? 0 : round1(parseFloat(String(rawScore).replace(',', '.')) || 0);
+
+            const probe = { lastName: nom, firstName: prenom };
+            const existing = shootersData.find(s => shooterKey(s) === shooterKey(probe));
+            if (existing) {
+                if (!confirm(`${displayName(existing)} est déjà dans ce concours. Mettre à jour sa fiche ?`)) return;
+                const upd = { club, category, licence: licence || existing.licence || '' };
+                if (rawScore !== '') { upd.score = score; upd.series = null; upd.mouches = null; }
+                cRef.child('shooters/' + existing.id).update(upd);
+            } else {
+                cRef.child('shooters').push({ licence, lastName: nom, firstName: prenom, club, category, status: 'OK', score });
+            }
+            touch();
+            ['newNom', 'newPrenom', 'newLicence', 'newScore', 'newSearch'].forEach(id => document.getElementById(id).value = '');
+            // Le club et la catégorie sont conservés : pratique pour enchaîner les tireurs d'un même club.
+            const f = document.getElementById('addFlash');
+            f.textContent = `✓ ${prenom} ${nom} ajouté`;
+            setTimeout(() => f.textContent = '', 3000);
+            document.getElementById('newNom').focus();
+        }
+
+        // ─── Import CSV ISISWEB ───
+        function decodeText(buf) {
+            try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+            catch (e) { return new TextDecoder('windows-1252').decode(buf); }
+        }
+        function splitCsvLine(line, sep) {
+            const out = []; let cur = '', q = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+                else if (ch === sep && !q) { out.push(cur); cur = ''; }
+                else cur += ch;
+            }
+            out.push(cur);
+            return out.map(x => x.trim());
+        }
+        const parseNum = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? null : n; };
+
+        function processCSVImport() {
+            const fileInput = document.getElementById('csvFileInput');
+            const file = fileInput.files[0];
+            if (!file) return alert("Sélectionnez un fichier CSV.");
+            const loader = document.getElementById('importLoader');
+            loader.style.display = 'inline';
+            const filter = normStr(document.getElementById('epreuveFilter').value);
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const text = decodeText(e.target.result).replace(/^\uFEFF/, '');
+                    const lines = text.split(/\r?\n/).filter(l => l.trim());
+                    if (lines.length < 2) throw new Error("CSV vide ou invalide.");
+                    const sep = lines[0].split(';').length >= lines[0].split(',').length ? ';' : ',';
+                    const headers = splitCsvLine(lines[0], sep).map(normStr);
+                    const find = (...names) => { for (const n of names) { const i = headers.indexOf(normStr(n)); if (i !== -1) return i; } return -1; };
+                    const iNom = find('NOM'), iPrenom = find('PRENOM'),
+                        iLic = find('LICENCE', 'N° LICENCE', 'NUM LICENCE', 'N°LICENCE', 'NUMERO LICENCE'),
+                        iClub = find('ASSOCIATION NOM', 'CLUB', 'ASSOCIATION'),
+                        iCat = find('CATEGORIE E', 'CATEGORIE'), iEpr = find('EPREUVE'), iPlace = find('PLACE'),
+                        iTotal = find('TOTAL', 'SCORE', 'RESULTAT'), iMouches = find('NOMBRE MOUCHES', 'MOUCHES');
+                    if (iNom === -1 || iPrenom === -1) throw new Error("Colonnes NOM et PRENOM introuvables.");
+                    const serieCols = [];
+                    headers.forEach((h, i) => { const m = /^SERIE (\d+)$/.exec(h); if (m) serieCols.push({ n: +m[1], i }); });
+                    serieCols.sort((a, b) => a.n - b.n);
+
+                    const updates = {}; // multi-chemins : un seul envoi à Firebase
+                    const seenKeys = new Map(shootersData.map(s => [shooterKey(s), s.id]));
+                    let nNew = 0, nUpd = 0, nSkip = 0; const badCats = new Set();
+
+                    for (let l = 1; l < lines.length; l++) {
+                        const c = splitCsvLine(lines[l], sep);
+                        const g = i => (i !== -1 && c[i] !== undefined) ? c[i] : '';
+                        const nom = g(iNom).toUpperCase(), prenom = g(iPrenom);
+                        if (!nom || !prenom) continue;
+                        if (filter && !normStr(g(iEpr)).startsWith(filter)) { nSkip++; continue; }
+
+                        const place = normStr(g(iPlace));
+                        const status = ['DNS', 'DSQ', 'DNF', 'HM'].includes(place) ? place : 'OK';
+                        const series = serieCols.map(sc => parseNum(g(sc.i)));
+                        const hasSeries = series.some(v => v !== null);
+                        let score = parseNum(g(iTotal));
+                        if (score === null && hasSeries) score = sum(series.map(v => v || 0));
+                        const rawCat = g(iCat);
+                        const category = mergedCategoryCode(rawCat);
+                        if (!isKnownCategory(category)) badCats.add(rawCat || '(vide)');
+
+                        const payload = {
+                            licence: g(iLic), lastName: nom, firstName: prenom, club: g(iClub) || '-',
+                            category, categoryRaw: rawCat, status,
+                            score: (status === 'DNS' || status === 'DSQ') ? 0 : round1(score || 0),
+                            series: hasSeries ? series.map(v => round1(v || 0)) : null,
+                            mouches: parseInt(g(iMouches), 10) || 0
+                        };
+                        const k = shooterKey(payload);
+                        let id = seenKeys.get(k);
+                        if (id) { nUpd++; if (!payload.licence) delete payload.licence; }
+                        else { id = cRef.child('shooters').push().key; seenKeys.set(k, id); nNew++; }
+                        Object.keys(payload).forEach(f => { updates['shooters/' + id + '/' + f] = payload[f]; });
+                    }
+                    if (!Object.keys(updates).length) throw new Error("Aucune ligne importable (vérifiez le filtre d'épreuve).");
+                    cRef.update(updates).then(() => {
+                        touch();
+                        loader.style.display = 'none';
+                        fileInput.value = '';
+                        let msg = `Import terminé :\n- ${nNew} nouveaux tireurs\n- ${nUpd} fiches mises à jour` + (nSkip ? `\n- ${nSkip} lignes ignorées (autre épreuve)` : '');
+                        if (badCats.size) msg += `\n\n⚠️ Catégories non reconnues : ${[...badCats].join(', ')}\nCorrigez-les dans la liste (cases en rouge) pour qu'ils apparaissent aux bons classements.`;
+                        alert(msg);
+                    }).catch(err => { loader.style.display = 'none'; alert('Erreur Firebase : ' + err.message); });
+                } catch (err) { loader.style.display = 'none'; alert(err.message); }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+    </script>
+</body>
+
+</html>

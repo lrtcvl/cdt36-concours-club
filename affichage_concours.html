@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Résultats en direct - Concours des Clubs de l'Indre</title>
+    <link rel="icon" href="logo.png">
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        header.top {
+            position: sticky;
+            top: 10px;
+            z-index: 100;
+        }
+
+        .part-title {
+            position: sticky;
+            top: var(--header-offset, 110px);
+            z-index: 90;
+            background: var(--bg);
+            padding-top: 8px;
+        }
+
+        .live-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4ade80;
+            margin-right: 6px;
+            animation: pulse 1.6s infinite;
+        }
+
+        @keyframes pulse {
+            50% {
+                opacity: .3;
+            }
+        }
+
+        .fab-group {
+            position: fixed;
+            bottom: 22px;
+            right: 22px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .info-btn {
+            width: 44px;
+            height: 44px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
+        }
+
+        .speed-slider {
+            width: 100%;
+        }
+
+        .links-bar {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <header class="top">
+            <img src="logo.png" alt="Logo" style="height:65px;">
+            <div style="text-align:center; flex:1;">
+                <h1 id="compTitle">Chargement...</h1>
+                <div class="sub" id="compInfo" style="font-weight:700;"></div>
+                <div class="sub" id="challengeSub"></div>
+            </div>
+            <img src="logo.png" alt="" style="height:65px; visibility:hidden;">
+        </header>
+
+        <div class="links-bar no-print">
+            <a class="btn small secondary" id="generalLink" href="palmares.html">🏆 Classement général de la saison</a>
+            <span style="font-size:.8rem; color:var(--text-light); align-self:center;"><span class="live-dot"></span>Mise à jour en direct</span>
+        </div>
+
+        <div id="resultsContainer">
+            <div class="no-data">Chargement des résultats...</div>
+        </div>
+    </div>
+
+    <div class="fab-group no-print">
+        <button class="info-btn" title="Télécharger le PDF" aria-label="Télécharger le PDF" onclick="downloadPdf()">⬇️</button>
+        <button class="info-btn" title="Réglages" aria-label="Réglages"
+            onclick="document.getElementById('infoModal').classList.add('active')">ⓘ</button>
+    </div>
+    <div class="modal-overlay no-print" id="infoModal">
+        <div class="modal-content">
+            <h3>Réglages</h3>
+            <p>Vitesse de défilement automatique :</p>
+            <input type="range" min="0" max="80" value="40" class="speed-slider" id="speedSlider"
+                oninput="setSpeed(this.value)">
+            <p style="font-size:.8rem; color:var(--text-light);">0 = défilement désactivé</p>
+            <button class="btn secondary"
+                onclick="document.getElementById('infoModal').classList.remove('active')">Fermer</button>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="firebase-init.js"></script>
+    <script src="ranking.js"></script>
+    <script src="report.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(location.search);
+        const seasonKey = urlParams.get('season');
+        const concoursKey = urlParams.get('concours');
+        document.getElementById('challengeSub').textContent = CONFIG.challengeName;
+
+        let scrollSpeed = 90 - (parseInt(urlParams.get('speed')) || 40);
+        function setSpeed(v) { scrollSpeed = 90 - parseInt(v); restartAutoScroll(); }
+
+        let currentConcours = null, seasonLabelText = seasonKey, currentDoc = null;
+
+        if (!seasonKey || !concoursKey) {
+            document.getElementById('resultsContainer').innerHTML = '<div class="no-data" style="color:#c0392b;">⚠️ Paramètres manquants (season / concours).</div>';
+        } else {
+            document.getElementById('generalLink').href = 'palmares.html?season=' + encodeURIComponent(seasonKey);
+            db.ref(`${ROOT}/${seasonKey}/config/label`).on('value', s => { if (s.val()) seasonLabelText = s.val(); });
+            db.ref(`${ROOT}/${seasonKey}/concours/${concoursKey}`).on('value', snap => {
+                const v = snap.val();
+                if (!v) { document.getElementById('resultsContainer').innerHTML = '<div class="no-data">Concours introuvable.</div>'; return; }
+                const cfg = v.config || {};
+                currentConcours = { key: concoursKey, config: cfg, shooters: Object.values(v.shooters || {}) };
+                document.getElementById('compTitle').textContent = concoursLabel(currentConcours);
+                document.getElementById('compInfo').textContent =
+                    [fmtDate(cfg.date), cfg.location, cfg.club ? 'Club : ' + cfg.club : ''].filter(Boolean).join(' - ');
+                if (cfg.scrollSpeed !== undefined && !urlParams.has('speed')) {
+                    document.getElementById('speedSlider').value = cfg.scrollSpeed;
+                    scrollSpeed = 90 - cfg.scrollSpeed;
+                }
+                render();
+            });
+        }
+
+        function render() {
+            if (!currentConcours) return;
+            if (!currentConcours.shooters.length) {
+                document.getElementById('resultsContainer').innerHTML = '<div class="no-data">Aucun tireur enregistré pour le moment.</div>';
+                currentDoc = null; return;
+            }
+            currentDoc = buildConcoursDoc(seasonLabelText, currentConcours);
+            document.getElementById('resultsContainer').innerHTML = docToHtml(currentDoc);
+            requestAnimationFrame(updateStickyOffsets);
+        }
+
+        function updateStickyOffsets() {
+            const header = document.querySelector('header.top');
+            if (header) document.documentElement.style.setProperty('--header-offset', (header.getBoundingClientRect().height + 20) + 'px');
+        }
+        window.addEventListener('resize', () => requestAnimationFrame(updateStickyOffsets));
+
+        async function downloadPdf() {
+            if (!currentDoc) return alert("Rien à exporter pour le moment.");
+            await exportDocPdf(currentDoc);
+        }
+
+        // Défilement automatique (pour projection sur écran)
+        let scrollIntervalId, isScrolling = true;
+        function startAutoScroll() {
+            scrollIntervalId = setInterval(() => {
+                if (scrollSpeed >= 85 || scrollSpeed <= 5) return; // vitesse 0 = pas de défilement
+                if (!isScrolling) return;
+                if ((window.innerHeight + window.scrollY) >= document.body.offsetHeight - 5) {
+                    isScrolling = false;
+                    setTimeout(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => { isScrolling = true; }, 2000); }, 3000);
+                } else window.scrollBy(0, 1);
+            }, scrollSpeed);
+        }
+        function restartAutoScroll() { if (scrollIntervalId) clearInterval(scrollIntervalId); startAutoScroll(); }
+        setTimeout(startAutoScroll, 4000);
+    </script>
+</body>
+
+</html>

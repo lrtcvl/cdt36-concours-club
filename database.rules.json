@@ -1,0 +1,10 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "seasons": {
+      ".read": true,
+      ".write": "auth != null"
+    }
+  }
+}
