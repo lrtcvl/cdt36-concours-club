@@ -192,17 +192,28 @@ select {
 /* ═══ Tableaux de classement (report.js) ═══ */
 .table-scroll { overflow-x: auto; }
 
+.ep-title {
+    background: var(--primary-dark);
+    color: #fff;
+    font-size: 1.2rem;
+    margin: 30px 0 12px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
 .part-title {
     color: var(--primary-dark);
-    font-size: 1.25rem;
-    margin: 28px 0 12px;
-    padding-bottom: 6px;
+    font-size: 1rem;
+    margin: 16px 0 10px;
+    padding-bottom: 5px;
     border-bottom: 3px solid var(--primary);
     text-transform: uppercase;
     letter-spacing: .03em;
 }
 
-.card.section h3 {
+.card.section h4 {
     margin: 0 0 12px;
     color: var(--primary);
     font-size: 1.05rem;
@@ -228,5 +239,39 @@ table.rtable td { padding: 8px 10px; vertical-align: top; }
 /* Page d'impression (Ctrl+P ou bouton Imprimer) */
 @media print {
     .card { box-shadow: none; break-inside: avoid; }
-    .part-title { break-after: avoid; }
+    .part-title, .ep-title { break-after: avoid; }
+    .ep-title { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Thème CDT 36 */
+:root {
+    --accent: #e8232a;           /* rouge du « 36 » */
+}
+
+/* En-tête blanc pour accueillir le logo à fond blanc */
+header.top {
+    background: #fff;
+    color: var(--primary-dark);
+    border-bottom: 4px solid var(--accent);
+    box-shadow: 0 6px 18px rgba(59, 37, 34, .12);
+}
+
+/* Logo large : on garde ses proportions */
+header.top img {
+    height: auto !important;
+    max-height: 64px;
+    width: auto;
+}
+
+/* Le logo « fantôme » de droite (qui servait à centrer le titre) n'est plus utile */
+header.top img[style*="visibility"] {
+    display: none;
+}
+
+/* Petites touches de rouge */
+.part-title {
+    border-bottom-color: var(--accent);
+}
+.season-tab.active {
+    background: var(--primary);
 }

@@ -196,6 +196,49 @@
             color: var(--text-light);
             opacity: .7;
         }
+    
+        .role-badge {
+            display: inline-block;
+            font-size: .7rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 8px;
+            background: #e0e7ff;
+            color: #3730a3;
+            text-transform: uppercase;
+        }
+
+        .role-badge.admin {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .user-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 10px 0;
+            border-bottom: 1px solid #eef2f7;
+            font-size: .9rem;
+        }
+
+        .access-grid {
+            max-height: 240px;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            text-align: left;
+            font-size: .85rem;
+        }
+
+        .access-grid label {
+            display: inline-block;
+            margin-right: 14px;
+            white-space: nowrap;
+        }
     </style>
 </head>
 
@@ -208,6 +251,7 @@
             <input type="password" id="loginPwd" placeholder="Mot de passe">
             <button class="btn" style="width:100%" onclick="doLogin()">Se connecter</button>
             <p id="loginError" style="color:#c0392b; font-size:.85rem;"></p>
+            <a href="#" style="font-size:.8rem;" onclick="resetPwd(); return false;">Mot de passe oublié ?</a>
         </div>
     </div>
 
@@ -217,26 +261,39 @@
             <div style="text-align:center; flex:1;">
                 <h1>Administration — Concours des Clubs</h1>
                 <div class="sub" id="challengeTitle"></div>
+                <div class="sub" id="whoami"></div>
             </div>
             <button class="btn secondary" onclick="doLogout()">Déconnexion</button>
         </header>
 
-        <div class="card">
-            <h2>📅 Saisons</h2>
-            <div class="season-tabs" id="seasonTabs"></div>
-            <button class="btn small" onclick="openCreateSeasonModal()">+ Nouvelle saison</button>
-        </div>
+        <div id="denied" class="card" style="display:none; color:#c0392b;"></div>
 
-        <div class="card" id="etapesCard" style="display:none;">
-            <h2>🎯 Concours de la saison <span id="currentSeasonLabel"></span></h2>
-            <p style="font-size:.85rem; color:var(--text-light); margin-top:-6px;">Pas d'inscription préalable : ouvrez « Saisie » le jour du concours et ajoutez les tireurs au fur et à mesure (ou importez le CSV ISISWEB).</p>
-            <div id="etapesList"></div>
-        </div>
+        <div id="mainArea" style="display:none;">
+            <div class="card">
+                <h2>📅 Saisons</h2>
+                <div class="season-tabs" id="seasonTabs"></div>
+                <button class="btn small admin-only" onclick="openCreateSeasonModal()">+ Nouvelle saison</button>
+            </div>
 
-        <div class="card">
-            <h2>🔗 Liens utiles</h2>
-            <p><a id="palmaresLink" href="palmares.html" target="_blank">📊 Page publique Palmarès</a> — classement général
-                individuel et par équipes, résultats par concours, <b>PDF à envoyer aux clubs</b>.</p>
+            <div class="card" id="etapesCard" style="display:none;">
+                <h2>🎯 Concours de la saison <span id="currentSeasonLabel"></span></h2>
+                <p style="font-size:.85rem; color:var(--text-light); margin-top:-6px;">Pas d'inscription préalable : ouvrez « Saisie »
+                    le jour du concours et ajoutez les tireurs au fur et à mesure.</p>
+                <div id="etapesList"></div>
+                <button class="btn small admin-only" style="margin-top:12px;" onclick="addConcours()">+ Ajouter un concours à la saison</button>
+            </div>
+
+            <div class="card admin-only" id="usersCard">
+                <h2>👥 Accès <span style="font-size:.8rem; color:var(--text-light); font-weight:400;">(administrateurs et accès par concours)</span></h2>
+                <div id="usersList"></div>
+                <button class="btn small" style="margin-top:12px;" onclick="openUserModal(null)">+ Ajouter un utilisateur</button>
+            </div>
+
+            <div class="card">
+                <h2>🔗 Liens utiles</h2>
+                <p><a id="palmaresLink" href="palmares.html" target="_blank">📊 Page publique Palmarès</a> — classement général
+                    individuel et par équipes, résultats par concours, <b>PDF à envoyer aux clubs</b>.</p>
+            </div>
         </div>
     </div>
 
@@ -244,13 +301,37 @@
     <div class="modal-overlay" id="createSeasonModal">
         <div class="modal-content">
             <h3>Nouvelle saison</h3>
-            <p style="font-size:.85rem; color:var(--text-light);">Format recommandé : 2026-2027</p>
+            <p style="font-size:.85rem; color:var(--text-light);">Identifiant recommandé : 2026-2027 (lettres, chiffres et tirets). Les concours C1 à C<span id="nbConcoursTxt"></span> sont créés automatiquement ; vous pourrez en ajouter.</p>
             <input type="text" id="newSeasonKey" placeholder="Ex: 2026-2027" style="width:100%; margin-bottom:10px;">
-            <input type="text" id="newSeasonLabel" placeholder="Ex: Saison 2026 / 2027"
-                style="width:100%; margin-bottom:14px;">
+            <input type="text" id="newSeasonLabel" placeholder="Ex: 2026-2027" style="width:100%; margin-bottom:14px;">
             <div style="display:flex; gap:8px; justify-content:flex-end;">
                 <button class="btn secondary" onclick="closeCreateSeasonModal()">Annuler</button>
                 <button class="btn" onclick="createSeason()">Créer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale utilisateur -->
+    <div class="modal-overlay" id="userModal">
+        <div class="modal-content" style="max-width:520px; text-align:left;">
+            <h3 id="userModalTitle">Utilisateur</h3>
+            <input type="email" id="uEmail" placeholder="Email (identifiant de connexion)" style="width:100%; margin-bottom:8px;">
+            <div id="uCreateFields">
+                <input type="text" id="uPwd" placeholder="Mot de passe provisoire (6 caractères min.)" style="width:100%; margin-bottom:8px;">
+                <input type="text" id="uUid" placeholder="UID (seulement si le compte existe déjà dans Firebase)" style="width:100%; margin-bottom:8px;">
+            </div>
+            <label style="font-size:.85rem; font-weight:700;">Type d'accès</label>
+            <select id="uRole" onchange="toggleAccessGrid()" style="width:100%; margin:4px 0 10px;">
+                <option value="concours">Accès concours — seulement les concours cochés ci-dessous</option>
+                <option value="admin">Administrateur — accès à tout</option>
+            </select>
+            <div id="uAccessWrap">
+                <label style="font-size:.85rem; font-weight:700;">Concours autorisés (saisie des résultats)</label>
+                <div class="access-grid" id="uAccess"></div>
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+                <button class="btn secondary" onclick="closeUserModal()">Annuler</button>
+                <button class="btn" onclick="saveUser()">Enregistrer</button>
             </div>
         </div>
     </div>
@@ -287,37 +368,73 @@
     </div>
 
     <script src="config.js"></script>
+    <script src="theme.js"></script>
     <script src="firebase-init.js"></script>
     <script src="ranking.js"></script>
     <script>
         document.getElementById('challengeTitle').textContent = CONFIG.challengeName;
+        document.getElementById('nbConcoursTxt').textContent = CONFIG.nbConcours;
         const auth = firebase.auth();
-        auth.onAuthStateChanged(u => { document.getElementById('loginOverlay').style.display = u ? 'none' : 'flex'; if (u) loadSeasons(); });
+
+        let profile = null, isAdmin = false, started = false;
+        auth.onAuthStateChanged(async u => {
+            document.getElementById('loginOverlay').style.display = u ? 'none' : 'flex';
+            if (!u) { started = false; return; }
+            try { profile = (await db.ref('users/' + u.uid).once('value')).val(); } catch (e) { profile = null; }
+            const denied = document.getElementById('denied');
+            if (!profile) {
+                document.getElementById('mainArea').style.display = 'none';
+                denied.style.display = 'block';
+                denied.innerHTML = `⛔ Le compte <b>${esc(u.email)}</b> n'a aucun accès. Demandez à un administrateur de l'ajouter ` +
+                    `(identifiant à lui communiquer : <code>${esc(u.uid)}</code>).`;
+                return;
+            }
+            denied.style.display = 'none';
+            isAdmin = profile.role === 'admin';
+            document.getElementById('whoami').innerHTML =
+                `${esc(u.email)} <span class="role-badge ${isAdmin ? 'admin' : ''}">${isAdmin ? 'Administrateur' : 'Accès concours'}</span>`;
+            document.querySelectorAll('.admin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
+            document.getElementById('mainArea').style.display = 'block';
+            if (!started) { started = true; loadSeasons(); if (isAdmin) loadUsers(); }
+        });
 
         function doLogin() {
             const email = document.getElementById('loginEmail').value.trim();
             const pwd = document.getElementById('loginPwd').value;
             const err = document.getElementById('loginError');
             err.textContent = 'Connexion...';
-            auth.signInWithEmailAndPassword(email, pwd).catch(e => { err.textContent = "Échec : " + e.message; });
+            auth.signInWithEmailAndPassword(email, pwd).then(() => err.textContent = '').catch(e => { err.textContent = "Échec : " + e.message; });
+        }
+        function resetPwd() {
+            const email = document.getElementById('loginEmail').value.trim();
+            if (!email) return alert("Saisissez d'abord votre email, puis cliquez sur « Mot de passe oublié ».");
+            auth.sendPasswordResetEmail(email).then(() => alert('Un email de réinitialisation a été envoyé.')).catch(e => alert(e.message));
         }
         function doLogout() { auth.signOut(); }
         document.getElementById('loginPwd').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+        function safe(p) { return p.catch(e => alert('Action refusée : ' + e.message)); }
 
+        // ─── Saisons et concours ───
         let seasonsCache = {};
         let currentSeason = null;
+        const canAccess = (s, c) => isAdmin || !!(profile && profile.access && profile.access[s] && profile.access[s][c] === true);
+        const seasonVisible = s => isAdmin || !!(profile && profile.access && profile.access[s]);
 
         function loadSeasons() {
             db.ref(ROOT).on('value', snap => {
                 seasonsCache = snap.val() || {};
                 renderSeasonTabs();
+                if (isAdmin) renderUsers();
             });
         }
 
         function renderSeasonTabs() {
-            const keys = Object.keys(seasonsCache).sort().reverse();
+            const keys = Object.keys(seasonsCache).filter(seasonVisible).sort().reverse();
             const tabs = document.getElementById('seasonTabs');
-            if (keys.length === 0) { tabs.innerHTML = '<em style="color:var(--text-light)">Aucune saison. Créez-en une.</em>'; document.getElementById('etapesCard').style.display = 'none'; return; }
+            if (keys.length === 0) {
+                tabs.innerHTML = '<em style="color:var(--text-light)">Aucune saison' + (isAdmin ? '. Créez-en une.' : ' accessible.') + '</em>';
+                document.getElementById('etapesCard').style.display = 'none'; return;
+            }
             if (!currentSeason || !keys.includes(currentSeason)) currentSeason = keys[0];
             tabs.innerHTML = keys.map(k => {
                 const label = (seasonsCache[k].config && seasonsCache[k].config.label) || k;
@@ -325,26 +442,36 @@
             }).join('');
             renderConcours();
         }
-
         function selectSeason(k) { currentSeason = k; renderSeasonTabs(); }
 
         function openCreateSeasonModal() { document.getElementById('createSeasonModal').classList.add('active'); }
         function closeCreateSeasonModal() { document.getElementById('createSeasonModal').classList.remove('active'); }
 
-        function createSeason() {
+        async function createSeason() {
             const key = document.getElementById('newSeasonKey').value.trim();
             const label = document.getElementById('newSeasonLabel').value.trim() || key;
-            if (!key || /[.#$\[\]\/]/.test(key)) return alert("Identifiant de saison invalide.");
+            if (!key || !/^[A-Za-z0-9_-]+$/.test(key)) return alert("Identifiant invalide : lettres, chiffres, tirets uniquement (ex : 2026-2027).");
+            if (seasonsCache[key]) return alert('Cette saison existe déjà.');
             const init = {};
-            for (let i = 1; i <= CONFIG.nbConcours; i++) {
-                init['C' + i] = { config: { name: 'Concours ' + i, order: i, date: '', location: '', club: '', scrollSpeed: 40 } };
-            }
-            db.ref(ROOT + '/' + key).set({ config: { label, active: true }, concours: init }).then(() => {
-                closeCreateSeasonModal();
-                document.getElementById('newSeasonKey').value = '';
-                document.getElementById('newSeasonLabel').value = '';
-                currentSeason = key;
-            });
+            for (let i = 1; i <= CONFIG.nbConcours; i++) init['C' + i] = newConcoursConfig(i);
+            await safe(db.ref(ROOT + '/' + key).set({ config: { label, active: true }, concours: init }));
+            closeCreateSeasonModal();
+            document.getElementById('newSeasonKey').value = '';
+            document.getElementById('newSeasonLabel').value = '';
+            currentSeason = key;
+        }
+
+        function newConcoursConfig(n) {
+            return { config: { name: 'Concours ' + n, order: n, dateStart: '', dateEnd: '', location: '', club: '', scrollSpeed: 40 } };
+        }
+
+        function addConcours() {
+            const all = (seasonsCache[currentSeason] || {}).concours || {};
+            const nums = Object.keys(all).map(k => parseInt((/^C(\d+)$/.exec(k) || [])[1], 10) || 0);
+            const orders = Object.values(all).map(c => (c.config && c.config.order) || 0);
+            const n = Math.max(0, ...nums, ...orders) + 1;
+            if (!confirm(`Ajouter le « Concours ${n} » à la saison ? Le nombre de scores retenus au classement général sera recalculé (la saison passera à ${Object.keys(all).length + 1} concours).`)) return;
+            safe(db.ref(`${ROOT}/${currentSeason}/concours/C${n}`).set(newConcoursConfig(n)));
         }
 
         function renderConcours() {
@@ -356,43 +483,144 @@
             document.getElementById('palmaresLink').href = 'palmares.html?season=' + encodeURIComponent(currentSeason);
 
             const all = seasonsCache[currentSeason].concours || {};
-            const keys = Object.keys(all).sort((a, b) => (all[a].config?.order || 0) - (all[b].config?.order || 0));
+            const keys = Object.keys(all)
+                .filter(k => canAccess(currentSeason, k))
+                .sort((a, b) => (all[a].config?.order || 0) - (all[b].config?.order || 0));
             const sq = currentSeason;
             document.getElementById('etapesList').innerHTML = keys.map(k => {
                 const cfg = all[k].config || {};
                 const nb = all[k].shooters ? Object.keys(all[k].shooters).length : 0;
+                const q = `season=${encodeURIComponent(sq)}&concours=${encodeURIComponent(k)}`;
+                const info = isAdmin ? `
+        <div style="font-size:.8rem; color:var(--text-light); line-height:2.3;">
+          Nom : <input type="text" value="${esc(cfg.name || '')}" style="width:140px;" onchange="updateField('${esc(k)}','name',this.value)">
+          Du : <input type="date" value="${esc(cfg.dateStart || cfg.date || '')}" onchange="updateField('${esc(k)}','dateStart',this.value)">
+          au : <input type="date" value="${esc(cfg.dateEnd || '')}" onchange="updateField('${esc(k)}','dateEnd',this.value)">
+          <span title="Laisser « au » vide pour un concours d'une seule journée">(vide = 1 jour)</span><br />
+          Lieu : <input type="text" value="${esc(cfg.location || '')}" placeholder="Ville" style="width:130px;" onchange="updateField('${esc(k)}','location',this.value)">
+          Club organisateur : <input type="text" value="${esc(cfg.club || '')}" style="width:170px;" onchange="updateField('${esc(k)}','club',this.value)">
+          Défilement (affichage) : <input type="number" value="${cfg.scrollSpeed || 40}" style="width:60px;" onchange="updateField('${esc(k)}','scrollSpeed',parseInt(this.value))">
+        </div>` : `<div style="font-size:.85rem; color:var(--text-light);">${esc([fmtDateRange(cfg), cfg.location, cfg.club].filter(Boolean).join(' - '))}</div>`;
                 return `<div class="etape-row">
       <div class="infos">
         <span class="pill-type etape">${esc(k)}</span>
-        <b>${esc(cfg.name || k)}</b> (${nb} tireur${nb > 1 ? 's' : ''})
-        <div style="font-size:.8rem; color:var(--text-light); line-height:2.2;">
-          Nom : <input type="text" value="${esc(cfg.name || '')}" style="width:140px;" onchange="updateField('${esc(k)}','name',this.value)">
-          Date : <input type="date" value="${esc(cfg.date || '')}" onchange="updateField('${esc(k)}','date',this.value)">
-          Lieu : <input type="text" value="${esc(cfg.location || '')}" placeholder="Ville" style="width:130px;" onchange="updateField('${esc(k)}','location',this.value)">
-          Club organisateur : <input type="text" value="${esc(cfg.club || '')}" style="width:170px;" onchange="updateField('${esc(k)}','club',this.value)"><br />
-          Vitesse de défilement (affichage) : <input type="number" value="${cfg.scrollSpeed || 40}" style="width:60px;" onchange="updateField('${esc(k)}','scrollSpeed',parseInt(this.value))">
-        </div>
+        <b>${esc(cfg.name || k)}</b> (${nb} résultat${nb > 1 ? 's' : ''})
+        ${info}
       </div>
       <div class="actions">
-        <a class="btn small" href="saisie.html?season=${encodeURIComponent(sq)}&concours=${encodeURIComponent(k)}" target="_blank">✏️ Saisie / Import CSV</a>
-        <a class="btn small secondary" href="affichage_concours.html?season=${encodeURIComponent(sq)}&concours=${encodeURIComponent(k)}" target="_blank">📺 Affichage</a>
-        <a class="btn small secondary" href="palmares.html?season=${encodeURIComponent(sq)}&concours=${encodeURIComponent(k)}" target="_blank">📄 Palmarès / PDF</a>
+        <a class="btn small" href="saisie.html?${q}" target="_blank">✏️ Saisie</a>
+        <a class="btn small secondary" href="affichage_concours.html?${q}" target="_blank">📺 Affichage</a>
+        <a class="btn small secondary" href="palmares.html?${q}" target="_blank">📄 Palmarès / PDF</a>
         <button class="btn small secondary" onclick="openQr('${esc(k)}')">📱 QR</button>
-        <button class="btn small danger" onclick="deleteConcours('${esc(k)}')">🗑️</button>
+        ${isAdmin ? `<button class="btn small danger" onclick="deleteConcours('${esc(k)}')">🗑️</button>` : ''}
       </div>
     </div>`;
-            }).join('');
+            }).join('') || '<em style="color:var(--text-light)">Aucun concours accessible.</em>';
         }
 
         function updateField(key, field, value) {
-            db.ref(`${ROOT}/${currentSeason}/concours/${key}/config/${field}`).set(value);
+            safe(db.ref(`${ROOT}/${currentSeason}/concours/${key}/config/${field}`).set(value));
         }
 
         function deleteConcours(key) {
             const cfg = (seasonsCache[currentSeason].concours[key] || {}).config || {};
-            if (confirm(`Supprimer définitivement « ${cfg.name || key} » et tous ses résultats ?`)) {
-                db.ref(`${ROOT}/${currentSeason}/concours/${key}`).remove();
+            if (confirm(`Supprimer définitivement « ${cfg.name || key} » et tous ses résultats ?\nLe nombre de concours de la saison diminuera (et donc le nombre de scores retenus au général).`)) {
+                safe(db.ref(`${ROOT}/${currentSeason}/concours/${key}`).remove());
             }
+        }
+
+        // ─── Gestion des accès (administrateurs uniquement) ───
+        let usersCache = {};
+        let editingUid = null;
+        function loadUsers() { db.ref('users').on('value', s => { usersCache = s.val() || {}; renderUsers(); }); }
+
+        function accessSummary(u) {
+            if (u.role === 'admin') return 'Tous les concours';
+            const parts = [];
+            Object.keys(u.access || {}).sort().forEach(s => {
+                const cs = Object.keys(u.access[s] || {}).filter(c => u.access[s][c] === true).sort();
+                if (cs.length) parts.push(`${s} : ${cs.join(', ')}`);
+            });
+            return parts.join(' — ') || 'Aucun concours';
+        }
+        function renderUsers() {
+            const el = document.getElementById('usersList');
+            if (!el || !isAdmin) return;
+            const me = auth.currentUser && auth.currentUser.uid;
+            const uids = Object.keys(usersCache).sort((a, b) => (usersCache[a].email || '').localeCompare(usersCache[b].email || ''));
+            el.innerHTML = uids.map(uid => {
+                const u = usersCache[uid];
+                return `<div class="user-row"><div><b>${esc(u.email || uid)}</b> <span class="role-badge ${u.role === 'admin' ? 'admin' : ''}">${u.role === 'admin' ? 'Admin' : 'Concours'}</span>` +
+                    `<div style="font-size:.8rem; color:var(--text-light);">${esc(accessSummary(u))}</div></div>` +
+                    `<div><button class="btn small secondary" onclick="openUserModal('${esc(uid)}')">Modifier</button> ` +
+                    (uid === me ? '' : `<button class="btn small danger" onclick="removeUser('${esc(uid)}')">Retirer</button>`) + `</div></div>`;
+            }).join('') || '<em style="color:var(--text-light)">Aucun utilisateur.</em>';
+        }
+
+        function buildAccessGrid(selected) {
+            const keys = Object.keys(seasonsCache).sort().reverse();
+            document.getElementById('uAccess').innerHTML = keys.map(s => {
+                const all = seasonsCache[s].concours || {};
+                const cs = Object.keys(all).sort((a, b) => (all[a].config?.order || 0) - (all[b].config?.order || 0));
+                const label = (seasonsCache[s].config && seasonsCache[s].config.label) || s;
+                return `<div style="margin:6px 0;"><b>${esc(label)}</b><br>` + cs.map(c =>
+                    `<label><input type="checkbox" data-s="${esc(s)}" data-c="${esc(c)}" ${(selected[s] && selected[s][c]) ? 'checked' : ''}> ${esc(all[c].config?.name || c)}</label>`).join('') + '</div>';
+            }).join('') || '<em>Aucune saison.</em>';
+        }
+        function toggleAccessGrid() {
+            document.getElementById('uAccessWrap').style.display = document.getElementById('uRole').value === 'admin' ? 'none' : 'block';
+        }
+        function openUserModal(uid) {
+            editingUid = uid;
+            const u = uid ? usersCache[uid] : { role: 'concours', access: {} };
+            document.getElementById('userModalTitle').textContent = uid ? 'Modifier un utilisateur' : 'Nouvel utilisateur';
+            document.getElementById('uEmail').value = u.email || '';
+            document.getElementById('uEmail').disabled = !!uid;
+            document.getElementById('uCreateFields').style.display = uid ? 'none' : 'block';
+            document.getElementById('uPwd').value = ''; document.getElementById('uUid').value = '';
+            document.getElementById('uRole').value = u.role === 'admin' ? 'admin' : 'concours';
+            const me = auth.currentUser && auth.currentUser.uid;
+            document.getElementById('uRole').disabled = (uid === me);   // on ne retire pas ses propres droits admin
+            buildAccessGrid(u.access || {});
+            toggleAccessGrid();
+            document.getElementById('userModal').classList.add('active');
+        }
+        function closeUserModal() { document.getElementById('userModal').classList.remove('active'); }
+
+        async function saveUser() {
+            const role = document.getElementById('uRole').value;
+            const access = {};
+            document.querySelectorAll('#uAccess input[type=checkbox]:checked').forEach(cb => {
+                (access[cb.dataset.s] = access[cb.dataset.s] || {})[cb.dataset.c] = true;
+            });
+            try {
+                if (editingUid) {
+                    await db.ref('users/' + editingUid).update({ role, access: role === 'admin' ? null : access });
+                } else {
+                    const email = document.getElementById('uEmail').value.trim();
+                    let uid = document.getElementById('uUid').value.trim();
+                    if (!email) return alert('Email requis.');
+                    if (!uid) {
+                        const pwd = document.getElementById('uPwd').value;
+                        if (pwd.length < 6) return alert('Mot de passe provisoire : 6 caractères minimum.');
+                        // Application secondaire : crée le compte sans déconnecter l'administrateur.
+                        const sec = firebase.apps.find(a => a.name === 'secondary') || firebase.initializeApp(CONFIG.firebase, 'secondary');
+                        const cred = await sec.auth().createUserWithEmailAndPassword(email, pwd);
+                        uid = cred.user.uid;
+                        await sec.auth().signOut();
+                    }
+                    await db.ref('users/' + uid).set({ email, role, ...(role === 'admin' ? {} : { access }) });
+                }
+                closeUserModal();
+            } catch (e) {
+                alert(e.code === 'auth/email-already-in-use'
+                    ? "Ce compte existe déjà dans Firebase. Renseignez son UID (visible dans Firebase > Authentication) ou demandez à la personne de se connecter : son UID s'affichera."
+                    : 'Erreur : ' + e.message);
+            }
+        }
+        function removeUser(uid) {
+            const u = usersCache[uid] || {};
+            if (confirm(`Retirer tous les accès de ${u.email || uid} ?\n(Le compte de connexion reste dans Firebase Authentication mais ne donne plus aucun droit.)`)) safe(db.ref('users/' + uid).remove());
         }
 
         // ─── QR codes et affiche A4 ───

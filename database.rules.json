@@ -2,9 +2,27 @@
   "rules": {
     ".read": false,
     ".write": false,
+
+    "users": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+
     "seasons": {
       ".read": true,
-      ".write": "auth != null"
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+      "$season": {
+        "concours": {
+          "$concours": {
+            "shooters": {
+              ".write": "auth != null && root.child('users').child(auth.uid).child('access').child($season).child($concours).val() === true"
+            }
+          }
+        }
+      }
     }
   }
 }

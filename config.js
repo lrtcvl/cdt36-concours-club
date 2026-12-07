@@ -1,7 +1,7 @@
 /* ======================================================================
    CONFIG.JS — Fichier UNIQUE à modifier pour configurer le projet.
-   Contient : nom du concours, clés Firebase, catégories et règles de
-   classement (nombre de scores retenus, équipes).
+   Contient : nom du concours, clés Firebase, thème, épreuves, catégories,
+   nombre de séries, règles du classement général et des équipes.
    Ce fichier ne contient aucun code Firebase : il est aussi utilisé
    par les tests (tests/ranking.test.js).
    ====================================================================== */
@@ -22,7 +22,15 @@ const CONFIG = {
   // celui du CDT 36 (carré, PNG de préférence, < 200 Ko).
   logo: "logo.png",
 
-  // Nombre de concours créés automatiquement à chaque nouvelle saison.
+  // Couleurs des pages et des PDF (voir theme.js). À accorder avec cdt36.com.
+  theme: {
+    primary: "#5b3b36",   // marron du texte du logo (boutons, titres de tableaux)
+    dark:    "#3b2522",   // marron foncé (titres, bandeaux d'épreuve)
+    bg:      "#faf7f5"    // fond des pages, blanc cassé chaud
+  },
+
+  // Nombre de concours créés automatiquement à chaque nouvelle saison
+  // (on peut en ajouter d'autres ensuite depuis l'admin).
   nbConcours: 6,
 
   // Projet Firebase À CRÉER (voir README, étape 1) :
@@ -40,32 +48,72 @@ const CONFIG = {
 
 const ROOT = 'seasons';
 
-// ─── Catégories de CLASSEMENT (mixtes : filles et garçons ensemble) ──────
-// "group" détermine le nombre de scores retenus au classement individuel.
-// L'ordre de ce tableau = l'ordre d'affichage.
-const CATEGORIES = [
-  { code: "P", label: "Poussins",  group: "jeune" },
-  { code: "B", label: "Benjamins", group: "jeune" },
-  { code: "M", label: "Minimes",   group: "jeune" },
-  { code: "C", label: "Cadets",    group: "jeune" },
-  { code: "J", label: "Juniors",   group: "adulte" },
-  { code: "S", label: "Séniors",   group: "adulte" },
-  { code: "D", label: "Dames",     group: "adulte" }
+// ─── Épreuves ────────────────────────────────────────────────────────────
+// decimal : true = score au dixième (carabine) ; false = au point entier (pistolet)
+// longue  : true = épreuve à 25 m ou 50 m (règle du classement général différente)
+const EPREUVES = [
+  { code: "C10", label: "Carabine 10 m",                       decimal: true,  longue: false },
+  { code: "C50", label: "Carabine 50 m",                       decimal: true,  longue: true  },
+  { code: "P10", label: "Pistolet 10 m",                       decimal: false, longue: false },
+  { code: "P50", label: "Pistolet 50 m",                       decimal: false, longue: true  },
+  { code: "PPC", label: "Pistolet Percussion Centrale (25 m)", decimal: false, longue: true  },
+  { code: "P22", label: "Pistolet 22 LR (25 m)",               decimal: false, longue: true  },
+  { code: "PST", label: "Pistolet Standard (25 m)",            decimal: false, longue: true  }
 ];
 
-// Codes ISISWEB (ou saisis à la main) à rattacher à une catégorie de
-// classement quand la première lettre ne suffit pas. Ex : les vétérans
-// (V1, V2, V3) sont classés avec les Séniors. À adapter au règlement.
-const CATEGORY_ALIASES = { V: "S" };
+// ─── Catégories de CLASSEMENT ────────────────────────────────────────────
+// Mixtes (filles et garçons ensemble) : Poussins, Benjamins, Minimes, Cadets, Juniors.
+// Non mixtes chez les adultes : Séniors 1/2/3 et Dames 1/2/3.
+// "group" sert à choisir la règle du classement général (jeune / adulte).
+const CATEGORIES = [
+  { code: "P",  label: "Poussins",  group: "jeune" },
+  { code: "B",  label: "Benjamins", group: "jeune" },
+  { code: "M",  label: "Minimes",   group: "jeune" },
+  { code: "C",  label: "Cadets",    group: "jeune" },
+  { code: "J",  label: "Juniors",   group: "adulte" },
+  { code: "S1", label: "Séniors 1", group: "adulte" },
+  { code: "S2", label: "Séniors 2", group: "adulte" },
+  { code: "S3", label: "Séniors 3", group: "adulte" },
+  { code: "D1", label: "Dames 1",   group: "adulte" },
+  { code: "D2", label: "Dames 2",   group: "adulte" },
+  { code: "D3", label: "Dames 3",   group: "adulte" }
+];
 
-// ─── Règles du classement individuel ─────────────────────────────────────
-// Nombre de meilleurs scores retenus sur les 6 concours (total = somme).
-const INDIVIDUAL_RULES = { adulte: 4, jeune: 3 };
+// ─── Nombre de séries (saisie et affichage du détail) ───────────────────
+// La saisie propose automatiquement ce nombre de cases « série » selon l'épreuve
+// et la catégorie. La première règle qui correspond s'applique ; sinon SERIES_DEFAULT.
+//   epreuves / categories : listes de codes (absent = toutes)
+//   nbSeries : nombre de séries ; shots : nombre de coups par série (sert à
+//   contrôler le score maximum d'une série : 10 par coup, 10,9 pour la carabine).
+//
+// ⚠️ VALEURS PAR DÉFAUT À CONFIRMER : 6 séries de 10 coups pour tout le monde.
+// Exemples à décommenter / adapter :
+const SERIES_DEFAULT = { nbSeries: 6, shots: 10 };
+const SERIES_RULES = [
+  { epreuves: ["C10"], categories: ["P", "B", "M"], nbSeries: 4, shots: 10 },
+  // { epreuves: ["PPC", "P22", "PST"],           nbSeries: 6, shots: 5  },
+];
+
+// ─── Classement général individuel : nombre de meilleurs scores retenus ──
+// n = nombre de concours de la saison (tous les concours créés, joués ou non).
+// "longue" (épreuves 25 m et 50 m) est prioritaire sur la catégorie.
+const BEST_SCORES_RULES = {
+  jeune:  n => Math.floor(n / 2),   // Poussins, Benjamins, Minimes, Cadets  (7 → 3)
+  adulte: n => n - 3,               // Juniors, Séniors, Dames
+  longue: n => n - 2                // Épreuves 25 m et 50 m
+};
+
+// ─── Tireurs « Hors Dépt. » ──────────────────────────────────────────────
+// false : visibles dans les résultats du concours (rang « HD ») mais exclus des
+//         classements (général et équipes).
+// true  : comptés comme les autres.
+const HORS_DEPT = { compte: false };
 
 // ─── Classements par équipes de clubs ────────────────────────────────────
-// Une équipe = les 3 meilleurs scores d'un même club dans le groupe.
+// Une équipe = les 3 meilleurs scores d'un même club, dans une même ÉPREUVE
+// et un même groupe de catégories ci-dessous.
 const TEAM_GROUPS = [
-  { key: "ADULTES",   label: "Adultes (Juniors, Séniors, Dames)", categories: ["J", "S", "D"] },
+  { key: "ADULTES",   label: "Adultes (Juniors, Séniors, Dames)", categories: ["J", "S1", "S2", "S3", "D1", "D2", "D3"] },
   { key: "JEUNES",    label: "Jeunes (Minimes, Cadets)",          categories: ["M", "C"] },
   { key: "BENJAMINS", label: "Benjamins",                         categories: ["B"] },
   { key: "POUSSINS",  label: "Poussins",                          categories: ["P"] }
@@ -82,6 +130,6 @@ const TEAM_RULES = {
   //  "cumul"       : à chaque concours, total des 3 meilleurs scores du club ;
   //                  le général = somme de ces totaux sur la saison.
   //  "individuels" : total des 3 meilleurs tireurs du club d'après le
-  //                  classement général individuel (4 ou 3 meilleurs scores).
+  //                  classement général individuel.
   generalMode: "cumul"
 };

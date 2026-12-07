@@ -18,12 +18,10 @@
             z-index: 100;
         }
 
-        .part-title {
+        .ep-title {
             position: sticky;
             top: var(--header-offset, 110px);
             z-index: 90;
-            background: var(--bg);
-            padding-top: 8px;
         }
 
         .live-dot {
@@ -90,6 +88,7 @@
 
         <div class="links-bar no-print">
             <a class="btn small secondary" id="generalLink" href="palmares.html">🏆 Classement général de la saison</a>
+            <select id="epSelect" onchange="render()" title="Épreuve affichée"></select>
             <span style="font-size:.8rem; color:var(--text-light); align-self:center;"><span class="live-dot"></span>Mise à jour en direct</span>
         </div>
 
@@ -116,6 +115,7 @@
     </div>
 
     <script src="config.js"></script>
+    <script src="theme.js"></script>
     <script src="firebase-init.js"></script>
     <script src="ranking.js"></script>
     <script src="report.js"></script>
@@ -142,7 +142,7 @@
                 currentConcours = { key: concoursKey, config: cfg, shooters: Object.values(v.shooters || {}) };
                 document.getElementById('compTitle').textContent = concoursLabel(currentConcours);
                 document.getElementById('compInfo').textContent =
-                    [fmtDate(cfg.date), cfg.location, cfg.club ? 'Club : ' + cfg.club : ''].filter(Boolean).join(' - ');
+                    [fmtDateRange(cfg), cfg.location, cfg.club ? 'Club : ' + cfg.club : ''].filter(Boolean).join(' - ');
                 if (cfg.scrollSpeed !== undefined && !urlParams.has('speed')) {
                     document.getElementById('speedSlider').value = cfg.scrollSpeed;
                     scrollSpeed = 90 - cfg.scrollSpeed;
@@ -157,7 +157,14 @@
                 document.getElementById('resultsContainer').innerHTML = '<div class="no-data">Aucun tireur enregistré pour le moment.</div>';
                 currentDoc = null; return;
             }
-            currentDoc = buildConcoursDoc(seasonLabelText, currentConcours);
+            const fullDoc = buildConcoursDoc(seasonLabelText, currentConcours);
+            const sel = document.getElementById('epSelect');
+            const prev = sel.value || urlParams.get('epreuve') || '__all';
+            const eps = epreuvesOfDoc(fullDoc);
+            sel.innerHTML = '<option value="__all">Toutes les épreuves</option>' +
+                eps.map(e => `<option value="${esc(e.code)}">${esc(e.label)}</option>`).join('');
+            sel.value = eps.some(e => e.code === prev) ? prev : '__all';
+            currentDoc = filterDoc(fullDoc, { epreuve: sel.value });
             document.getElementById('resultsContainer').innerHTML = docToHtml(currentDoc);
             requestAnimationFrame(updateStickyOffsets);
         }

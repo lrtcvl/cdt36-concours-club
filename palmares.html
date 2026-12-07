@@ -90,14 +90,10 @@
                 <label id="uptoWrap">Situation après : <select id="uptoSelect" onchange="render()"></select></label>
                 <label id="concoursWrap" style="display:none;">Concours : <select id="concoursSelect"
                         onchange="render()"></select></label>
-                <label>Afficher : <select id="partSelect" onchange="render()">
-                        <option value="">Tout (individuel + équipes)</option>
-                        <option value="Classement individuel">Individuel seulement</option>
-                        <option value="Classement par équipes de clubs">Équipes seulement</option>
-                    </select></label>
+                <label>Épreuve : <select id="epSelect" onchange="render()"></select></label>
             </div>
             <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
-                <button class="btn" id="pdfBtn" onclick="downloadPdf()">⬇️ Télécharger le PDF (individuel + équipes)</button>
+                <button class="btn" id="pdfBtn" onclick="downloadPdf()">⬇️ Télécharger le PDF</button>
                 <button class="btn secondary" onclick="window.print()">🖨️ Imprimer</button>
             </div>
         </div>
@@ -108,6 +104,7 @@
     </div>
 
     <script src="config.js"></script>
+    <script src="theme.js"></script>
     <script src="firebase-init.js"></script>
     <script src="ranking.js"></script>
     <script src="report.js"></script>
@@ -118,7 +115,7 @@
 
         let seasonsCache = {};
         let currentSeason = urlParams.get('season');
-        let currentDoc = null;
+        let currentDoc = null;      // document affiché (filtré sur l'épreuve choisie)
 
         db.ref(ROOT).on('value', snap => {
             seasonsCache = snap.val() || {};
@@ -171,6 +168,15 @@
             render();
         }
 
+        function fillEpreuves(doc) {
+            const sel = document.getElementById('epSelect');
+            const prev = sel.value || '__all';
+            const eps = epreuvesOfDoc(doc);
+            sel.innerHTML = '<option value="__all">Toutes les épreuves</option>' +
+                eps.map(e => `<option value="${esc(e.code)}">${esc(e.label)}</option>`).join('');
+            sel.value = eps.some(e => e.code === prev) ? prev : '__all';
+        }
+
         function render() {
             const area = document.getElementById('resultsArea');
             if (!currentSeason) { area.innerHTML = '<div class="no-data">Aucune saison disponible.</div>'; currentDoc = null; return; }
@@ -181,17 +187,19 @@
             if (view === 'concours') {
                 const c = list.find(x => x.key === document.getElementById('concoursSelect').value);
                 if (!c) { area.innerHTML = '<div class="no-data">Concours introuvable.</div>'; currentDoc = null; return; }
-                currentDoc = buildConcoursDoc(label, c);
+                var fullDoc = buildConcoursDoc(label, c);
             } else {
                 const upto = document.getElementById('uptoSelect').value;
                 const count = upto === 'auto' ? lastPlayedCount(list) : parseInt(upto, 10);
                 if (!count) { area.innerHTML = '<div class="no-data">Aucun résultat pour le moment.</div>'; currentDoc = null; return; }
-                currentDoc = buildGeneralDoc(label, list.slice(0, count));
+                var fullDoc = buildGeneralDoc(label, list, count);
             }
+            fillEpreuves(fullDoc);
+            currentDoc = filterDoc(fullDoc, { epreuve: document.getElementById('epSelect').value });
             document.getElementById('printMeta').textContent = currentDoc.title + ' - ' + (currentDoc.subtitle || '');
             area.innerHTML = '<h2 style="color:var(--primary-dark); margin:0 0 4px;">' + esc(currentDoc.title) + '</h2>' +
                 '<div style="color:var(--text-light); margin-bottom:12px;">' + esc(currentDoc.subtitle || '') + '</div>' +
-                docToHtml(currentDoc, { part: document.getElementById('partSelect').value || null });
+                docToHtml(currentDoc);
         }
 
         async function downloadPdf() {
