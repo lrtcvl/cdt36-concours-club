@@ -33,7 +33,7 @@ const CONFIG = {
   // (on peut en ajouter d'autres ensuite depuis l'admin).
   nbConcours: 6,
 
-  // Projet Firebase À CRÉER (voir README, étape 1) :
+  // Projet Firebase :
   // Paramètres du projet > Général > Vos applications > SDK.
   firebase: {
     apiKey: "AIzaSyDSvemKeikYPPPjugA-1ioEFYDqhWJMkrQ",
@@ -106,12 +106,12 @@ const CATEGORIES = [
 //   nbSeries : nombre de séries ; shots : nombre de coups par série (sert à
 //   contrôler le score maximum d'une série : 10 par coup, 10,9 pour la carabine).
 //
-// ⚠️ VALEURS PAR DÉFAUT À CONFIRMER : 6 séries de 10 coups pour tout le monde.
+// ⚠️ VALEURS PAR DÉFAUT : 4 séries de 10 coups pour tout le monde.
 // Exemples à décommenter / adapter :
-const SERIES_DEFAULT = { nbSeries: 6, shots: 10 };
+const SERIES_DEFAULT = { nbSeries: 4, shots: 10 };
 const SERIES_RULES = [
-  { epreuves: ["C10"], categories: ["P", "B", "M"], nbSeries: 4, shots: 10 },
-  // { epreuves: ["PPC", "P22", "PST"],           nbSeries: 6, shots: 5  },
+  //{ epreuves: ["C10"], categories: ["P", "B", "M"], nbSeries: 4, shots: 10 },
+  { epreuves: ["PPC", "P22", "PST", "P50", "C50"],  nbSeries: 3, shots: 10  },
 ];
 
 // ─── Classement général individuel ───────────────────────────────────────
