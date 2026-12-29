@@ -2,4 +2,3 @@
 node_modules/
 *.pdf
 database.rules.json
-firebase-init.js
