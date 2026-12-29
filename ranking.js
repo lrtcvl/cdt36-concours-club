@@ -54,6 +54,18 @@ function epreuveInfo(code) { return EPREUVES.find(e => e.code === code) || null;
 function epreuveLabel(code) { const e = epreuveInfo(code); return e ? e.label : (code ? `Épreuve ${code}` : 'Épreuve non précisée'); }
 function epreuveOrder(code) { const i = EPREUVES.findIndex(e => e.code === code); return i < 0 ? 999 : i; }
 function isDecimal(code) { const e = epreuveInfo(code); return !!(e && e.decimal); }
+// Discipline d'une épreuve (les 3 épreuves du pistolet 25 m forment une seule discipline).
+function disciplineOf(code) { const e = epreuveInfo(code); return e ? e.discipline : (code || ''); }
+function codesOfDiscipline(d) { const l = EPREUVES.filter(e => e.discipline === d).map(e => e.code); return l.length ? l : [d]; }
+// Catégories autorisées dans l'épreuve (règlement). Épreuve inconnue : toutes.
+function allowedCategories(code) { const e = epreuveInfo(code); return e ? e.categories : CATEGORIES.map(c => c.code); }
+// Groupes d'équipes possibles dans l'épreuve.
+function teamGroupsFor(code) {
+  const e = epreuveInfo(code);
+  const keys = e ? e.teams : ['ADULTES', 'JEUNES', 'BENJAMINS', 'POUSSINS'];
+  return TEAM_GROUPS.filter(g => keys.includes(g.key));
+}
+function concoursType(c) { return CONCOURS_TYPES[(c.config && c.config.type) || 'societes'] || CONCOURS_TYPES.societes; }
 
 // ─── Catégories ──────────────────────────────────────────────────────────
 function normCat(code) { return normStr(code); }
@@ -76,6 +88,12 @@ function seriesSpec(epreuve, cat) {
   return { nbSeries: spec.nbSeries, shots: spec.shots, maxSeries: round1(spec.shots * perShot) };
 }
 function seriesOf(s) { return Array.isArray(s.series) ? s.series.map(v => Number(v) || 0) : []; }
+// Nombre de séries réellement renseignées (les zéros de fin ne comptent pas) :
+// évite d'afficher des cases « série 5 / série 6 » vides pour une catégorie à 4 séries.
+function usedSeriesLength(ser) { let n = ser.length; while (n > 0 && !(Number(ser[n - 1]) > 0)) n--; return n; }
+// Nombre de colonnes / cases série à afficher : celui de la configuration, ou plus si des
+// séries au-delà ont une valeur (on ne cache jamais une donnée saisie).
+function seriesCount(ep, cat, ser) { return Math.max(seriesSpec(ep, cat).nbSeries, usedSeriesLength(ser || [])); }
 // Le total est toujours la somme des séries (ou le score enregistré si pas de séries).
 function scoreOf(s) {
   const ser = seriesOf(s);
@@ -92,15 +110,15 @@ function resultClass(s) {
 }
 function isValidResult(s) { return resultClass(s) === 0; }
 function isHors(s) { return s.origin === 'hors'; }
-// Compte dans les classements (rang, général, équipes) ?
-function isCounted(s) { return isValidResult(s) && (HORS_DEPT.compte || !isHors(s)); }
+// Compte dans les classements par équipes de clubs (les hors département n'en font pas partie).
+function isTeamEligible(s) { return isValidResult(s) && !isHors(s); }
 
 function filterEpreuve(shooters, ep) { return (shooters || []).filter(s => (s.epreuve || '') === ep); }
 function withEpreuve(concoursList, ep) { return concoursList.map(c => ({ ...c, shooters: filterEpreuve(c.shooters, ep) })); }
 // Épreuves ayant des résultats, dans l'ordre de config.js. onlyValid : seulement les scores valides.
 function epreuvesIn(concoursList, onlyValid) {
   const set = new Set();
-  concoursList.forEach(c => (c.shooters || []).forEach(s => { if (!onlyValid || isCounted(s)) set.add(s.epreuve || ''); }));
+  concoursList.forEach(c => (c.shooters || []).forEach(s => { if (!onlyValid || isValidResult(s)) set.add(s.epreuve || ''); }));
   return [...set].sort((a, b) => epreuveOrder(a) - epreuveOrder(b) || a.localeCompare(b));
 }
 
@@ -133,81 +151,127 @@ function rankWithTies(sortedRows, isRanked, cmpCore) {
 }
 
 // Résultats d'UNE épreuve, par catégorie : [{ cat, label, nbSeries, rows }]
-// rows[i].rank = nombre | 'HD' (hors département) | statut (HM, DNF, DSQ, DNS) | '-' (pas encore de score)
+// Les tireurs hors département forment un classement à part (cat '__HD') placé en dernier.
+// rows[i].rank = nombre | statut (HM, DNF, DSQ, DNS) | '-' (pas encore de score)
 function rankConcoursIndividual(shooters, ep) {
-  const byCat = {};
-  (shooters || []).forEach(s => { (byCat[normCat(s.category)] = byCat[normCat(s.category)] || []).push(s); });
-  return Object.keys(byCat)
+  const byCat = {}, hd = [];
+  (shooters || []).forEach(s => {
+    if (isHors(s)) { hd.push(s); return; }
+    (byCat[normCat(s.category)] = byCat[normCat(s.category)] || []).push(s);
+  });
+  const rank = list => {
+    const sorted = [...list].sort((a, b) => compareShooters(a, b) || displayName(a).localeCompare(displayName(b), 'fr'));
+    return rankWithTies(sorted, isValidResult, compareShooters).map(r => ({
+      ...r, total: scoreOf(r), seriesList: seriesOf(r),
+      rank: r.rank !== '-' ? r.rank : (r.status && r.status !== 'OK') ? r.status : '-'
+    }));
+  };
+  const groups = Object.keys(byCat)
     .sort((a, b) => categoryOrder(a) - categoryOrder(b) || a.localeCompare(b))
     .map(cat => {
-      const sorted = [...byCat[cat]].sort((a, b) =>
-        compareShooters(a, b) || displayName(a).localeCompare(displayName(b), 'fr'));
-      const rows = rankWithTies(sorted, isCounted, compareShooters).map(r => ({
-        ...r, total: scoreOf(r), seriesList: seriesOf(r),
-        rank: r.rank !== '-' ? r.rank
-          : (isValidResult(r) && isHors(r)) ? 'HD'
-          : (r.status && r.status !== 'OK') ? r.status : '-'
-      }));
-      const nb = Math.max(seriesSpec(ep, cat).nbSeries, ...rows.map(r => r.seriesList.length));
-      return { cat, label: categoryLabel(cat), nbSeries: nb, rows };
+      const rows = rank(byCat[cat]);
+      return { cat, label: categoryLabel(cat), nbSeries: Math.max(seriesSpec(ep, cat).nbSeries, ...rows.map(r => usedSeriesLength(r.seriesList))), rows };
     });
+  if (hd.length) {
+    const rows = rank(hd);
+    groups.push({ cat: '__HD', label: HORS_DEPT.label, nbSeries: Math.max(...rows.map(r => seriesCount(ep, r.category, r.seriesList))), rows });
+  }
+  return groups;
 }
 
-// ─── Nombre de scores retenus au classement général ──────────────────────
-// n = nombre de concours de la saison. Épreuves 25/50 m : règle « longue » ;
-// sinon règle de la catégorie (jeune / adulte).
+// ─── Disciplines et nombre de concours de la saison ──────────────────────
+// Un concours « propose » une discipline si l'administrateur a coché l'une de ses épreuves
+// (config.epreuves) ou si des résultats y ont été saisis.
+function concoursHolds(c, disc) {
+  const codes = codesOfDiscipline(disc);
+  const cfg = c.config && Array.isArray(c.config.epreuves) ? c.config.epreuves : [];
+  return codes.some(x => cfg.includes(x)) || (c.shooters || []).some(s => codes.includes(s.epreuve || ''));
+}
+function concoursPlayed(c, disc) {
+  const codes = codesOfDiscipline(disc);
+  return (c.shooters || []).some(s => codes.includes(s.epreuve || '') && isValidResult(s));
+}
+// n : nombre de concours de la saison (Coupe incluse) où la discipline de l'épreuve est proposée.
+function disciplineCount(fullList, ep) {
+  const d = disciplineOf(ep);
+  return fullList.filter(c => concoursHolds(c, d)).length;
+}
+// Concours de la discipline pas encore disputés, vus depuis la situation « après upto concours ».
+function disciplineRemaining(fullList, ep, upto) {
+  const d = disciplineOf(ep);
+  const u = upto == null ? fullList.length : upto;
+  return fullList.filter((c, i) => concoursHolds(c, d) && (i >= u || !concoursPlayed(c, d))).length;
+}
+
+// ─── Nombre de scores retenus = nombre de participations requises ────────
+// n = nombre de concours de la discipline dans la saison (voir BEST_SCORES_RULES).
 function bestCountFor(cat, ep, n) {
   const e = epreuveInfo(ep);
-  let x;
-  if (e && e.longue) x = BEST_SCORES_RULES.longue(n);
-  else { const c = categoryInfo(cat); x = BEST_SCORES_RULES[c ? c.group : 'adulte'](n); }
-  return Math.max(1, Math.min(n, Math.floor(x)));
+  const c = categoryInfo(cat);
+  const rule = (c && c.group === 'jeune') ? BEST_SCORES_RULES.jeune
+    : (e && e.longue ? BEST_SCORES_RULES.adulteLongue : BEST_SCORES_RULES.adulte);
+  return Math.max(1, Math.min(Math.max(n, 1), Math.floor(rule(n))));
 }
 
 // ─── Classement individuel GÉNÉRAL d'une épreuve ─────────────────────────
-// concoursList : concours (filtrés sur l'épreuve) pris en compte ;
-// nTotal : nombre de concours de la saison (sert au calcul des scores retenus).
-// Retourne [{ cat, label, bestCount, rows:[{ key, lastName, firstName, club, scores, counted, nb, total, rank }] }]
-function buildIndividualGeneral(concoursList, ep, nTotal) {
+// concoursList : concours (filtrés sur l'épreuve) pris en compte.
+// opts : { n, remaining } — n = concours de la discipline dans la saison ;
+//        remaining = concours de la discipline pas encore disputés. (Un nombre = n seul.)
+// Retourne [{ cat, label, bestCount, rows:[{ key, lastName, firstName, club, category, scores,
+//   counted, nb, required, status:'ok'|'prov'|'nc', total, rank }] }]
+//   ok   : a le nombre de concours requis ;
+//   prov : ne l'a pas encore mais peut encore l'atteindre (classé à titre provisoire) ;
+//   nc   : ne peut plus l'atteindre → « NC », non classé.
+// Les tireurs hors département forment un classement à part (cat '__HD'), placé en dernier.
+function buildIndividualGeneral(concoursList, ep, opts) {
+  const o = typeof opts === 'number' ? { n: opts, remaining: 0 } : (opts || {});
   const n = concoursList.length;
+  const nTotal = o.n || n, remaining = o.remaining || 0;
   const people = new Map();
   concoursList.forEach((c, i) => {
     (c.shooters || []).forEach(s => {
-      if (!isCounted(s)) return;
+      if (!isValidResult(s)) return;
       const k = shooterKey(s);
       if (k === '|') return;
       let p = people.get(k);
       if (!p) { p = { key: k, scores: Array(n).fill(null) }; people.set(k, p); }
       const sc = scoreOf(s);
       if (p.scores[i] === null || sc > p.scores[i]) p.scores[i] = sc;
-      p.lastName = s.lastName; p.firstName = s.firstName;      // infos les plus récentes
+      p.lastName = s.lastName; p.firstName = s.firstName;      // infos les plus récentes (mutation : nouveau club)
       if (s.club && s.club !== '-') p.club = s.club;
       p.category = normCat(s.category);
+      p.hors = isHors(s);
     });
   });
 
   const byCat = {};
   people.forEach(p => {
-    const bc = bestCountFor(p.category, ep, nTotal || n);
+    const bc = bestCountFor(p.category, ep, nTotal);
     const ranked = p.scores.map((v, i) => ({ v, i })).filter(x => x.v !== null)
       .sort((a, b) => b.v - a.v || a.i - b.i);
     const counted = Array(n).fill(false);
     ranked.slice(0, bc).forEach(x => { counted[x.i] = true; });
-    (byCat[p.category] = byCat[p.category] || []).push({
+    const nb = ranked.length;
+    const status = nb >= bc ? 'ok' : (nb + remaining >= bc ? 'prov' : 'nc');
+    const group = p.hors ? '__HD' : p.category;
+    (byCat[group] = byCat[group] || []).push({
       key: p.key, lastName: p.lastName, firstName: p.firstName, club: p.club || '-',
-      category: p.category, scores: p.scores, counted, nb: ranked.length,
+      category: p.category, scores: p.scores, counted, nb, required: bc, status,
       total: round1(sum(ranked.slice(0, bc).map(x => x.v)))
     });
   });
 
   const cmpCore = (a, b) => b.total - a.total;   // égalité : même rang
-  return Object.keys(byCat)
+  const build = rows => {
+    const sorted = rows.sort((a, b) => (a.status === 'nc') - (b.status === 'nc') || cmpCore(a, b) ||
+      displayName(a).localeCompare(displayName(b), 'fr'));
+    return rankWithTies(sorted, r => r.status !== 'nc', cmpCore).map(r => ({ ...r, rank: r.status === 'nc' ? 'NC' : r.rank }));
+  };
+  const out = Object.keys(byCat).filter(c => c !== '__HD')
     .sort((a, b) => categoryOrder(a) - categoryOrder(b) || a.localeCompare(b))
-    .map(cat => {
-      const sorted = byCat[cat].sort((a, b) => cmpCore(a, b) || displayName(a).localeCompare(displayName(b), 'fr'));
-      return { cat, label: categoryLabel(cat), bestCount: bestCountFor(cat, ep, nTotal || n),
-               rows: rankWithTies(sorted, () => true, cmpCore) };
-    });
+    .map(cat => ({ cat, label: categoryLabel(cat), bestCount: bestCountFor(cat, ep, nTotal), rows: build(byCat[cat]) }));
+  if (byCat.__HD) out.push({ cat: '__HD', label: HORS_DEPT.label, bestCount: null, rows: build(byCat.__HD) });
+  return out;
 }
 
 // ─── Équipes de clubs (une épreuve à la fois) ────────────────────────────
@@ -242,12 +306,12 @@ function addToClub(map, club, member) {
   e.members.push(member);
 }
 
-// Équipes d'UN concours (pour une épreuve) : [{ group, rows:[{ club, members, count, complete, counts, total, rank }] }]
-function buildTeamsForConcours(shooters) {
-  return TEAM_GROUPS.map(g => {
+// Équipes d'UN concours (pour l'épreuve ep ; les groupes possibles dépendent de l'épreuve) : [{ group, rows:[{ club, members, count, complete, counts, total, rank }] }]
+function buildTeamsForConcours(shooters, ep) {
+  return teamGroupsFor(ep).map(g => {
     const byClub = new Map();
     (shooters || []).forEach(s => {
-      if (!isCounted(s)) return;
+      if (!isTeamEligible(s)) return;
       if (!g.categories.includes(normCat(s.category))) return;
       addToClub(byClub, s.club, { name: displayName(s), score: scoreOf(s) });
     });
@@ -258,18 +322,19 @@ function buildTeamsForConcours(shooters) {
 // Équipes, classement GÉNÉRAL (une épreuve). Deux modes (TEAM_RULES.generalMode) :
 //  "cumul"       → rows:[{ club, cells:[{total,complete,counts,count}|null…], total, counts, rank }]
 //  "individuels" → rows:[{ club, members:[{name,score}], total, … }]
-function buildTeamGeneral(concoursList, indGeneral) {
+function buildTeamGeneral(concoursList, indGeneral, ep) {
   const n = concoursList.length;
+  const groups = teamGroupsFor(ep);
   if (TEAM_RULES.generalMode === 'individuels') {
-    return TEAM_GROUPS.map(g => {
+    return groups.map(g => {
       const byClub = new Map();
       (indGeneral || []).filter(c => g.categories.includes(c.cat)).forEach(c =>
         c.rows.forEach(r => addToClub(byClub, r.club, { name: displayName(r), score: r.total })));
       return { group: g, mode: 'individuels', rows: makeTeamRows(byClub) };
     });
   }
-  const perConcours = concoursList.map(c => buildTeamsForConcours(c.shooters));
-  return TEAM_GROUPS.map((g, gi) => {
+  const perConcours = concoursList.map(c => buildTeamsForConcours(c.shooters, ep));
+  return groups.map((g, gi) => {
     const clubs = new Map();
     perConcours.forEach((res, i) => {
       res[gi].rows.forEach(r => {
@@ -296,8 +361,9 @@ function lastPlayedCount(concoursList) {
 
 if (typeof module !== 'undefined') {
   module.exports = { esc, normStr, round1, fmtNum, fmtFor, fmtDate, fmtDateRange, displayName, shooterKey, entryKey,
-    clubKey, epreuveLabel, isDecimal, normCat, isKnownCategory, categoryLabel, categoryOrder, seriesSpec, scoreOf,
-    resultClass, isValidResult, isCounted, filterEpreuve, withEpreuve, epreuvesIn, compareShooters,
-    rankConcoursIndividual, bestCountFor, buildIndividualGeneral, buildTeamsForConcours, buildTeamGeneral,
-    lastPlayedCount };
+    clubKey, epreuveLabel, isDecimal, disciplineOf, allowedCategories, teamGroupsFor, concoursType, normCat,
+    isKnownCategory, categoryLabel, categoryOrder, seriesSpec, seriesCount, usedSeriesLength, scoreOf, resultClass,
+    isValidResult, isTeamEligible, filterEpreuve, withEpreuve, epreuvesIn, compareShooters, rankConcoursIndividual,
+    concoursHolds, disciplineCount, disciplineRemaining, bestCountFor, buildIndividualGeneral,
+    buildTeamsForConcours, buildTeamGeneral, lastPlayedCount };
 }

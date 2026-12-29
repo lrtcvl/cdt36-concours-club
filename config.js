@@ -49,17 +49,37 @@ const CONFIG = {
 const ROOT = 'seasons';
 
 // ─── Épreuves ────────────────────────────────────────────────────────────
-// decimal : true = score au dixième (carabine) ; false = au point entier (pistolet)
-// longue  : true = épreuve à 25 m ou 50 m (règle du classement général différente)
+// decimal    : true = score au dixième (carabine) ; false = au point entier (pistolet)
+// longue     : true = épreuve à 25 m ou 50 m (adultes : n − 2 au lieu de n − 3)
+// discipline : sert à compter les concours de la saison (règlement, art. 3). Les trois
+//              épreuves du pistolet 25 m forment UNE discipline « P25 ».
+// categories : catégories autorisées dans l'épreuve (règlement) — filtre la saisie.
+// teams      : classements par équipes possibles (clés de TEAM_GROUPS).
+const CAT_TOUTES = ["P", "B", "M", "C", "J", "S1", "S2", "S3", "D1", "D2", "D3"];
 const EPREUVES = [
-  { code: "C10", label: "Carabine 10 m",                       decimal: true,  longue: false },
-  { code: "C50", label: "Carabine 50 m",                       decimal: true,  longue: true  },
-  { code: "P10", label: "Pistolet 10 m",                       decimal: false, longue: false },
-  { code: "P50", label: "Pistolet 50 m",                       decimal: false, longue: true  },
-  { code: "PPC", label: "Pistolet Percussion Centrale (25 m)", decimal: false, longue: true  },
-  { code: "P22", label: "Pistolet 22 LR (25 m)",               decimal: false, longue: true  },
-  { code: "PST", label: "Pistolet Standard (25 m)",            decimal: false, longue: true  }
+  { code: "C10", label: "Carabine 10 m", decimal: true, longue: false, discipline: "C10",
+    categories: CAT_TOUTES, teams: ["ADULTES", "JEUNES", "BENJAMINS", "POUSSINS"] },
+  { code: "C50", label: "Carabine 50 m", decimal: true, longue: true, discipline: "C50",
+    categories: ["M", "C", "J", "S1", "S2", "S3", "D1", "D2", "D3"], teams: ["ADULTES", "JEUNES"] },
+  { code: "P10", label: "Pistolet 10 m", decimal: false, longue: false, discipline: "P10",
+    categories: CAT_TOUTES, teams: ["ADULTES", "JEUNES", "BENJAMINS", "POUSSINS"] },
+  { code: "P50", label: "Pistolet 50 m", decimal: false, longue: true, discipline: "P50",
+    categories: ["J", "S1", "S2", "S3", "D1"], teams: [] },
+  { code: "PPC", label: "Pistolet Percussion Centrale (25 m)", decimal: false, longue: true, discipline: "P25",
+    categories: ["C", "J", "S1", "S2", "S3", "D1", "D2"], teams: ["ADULTES_CADETS"] },
+  { code: "P22", label: "Pistolet 22 LR (25 m)", decimal: false, longue: true, discipline: "P25",
+    categories: ["C", "J", "S1", "S2", "S3", "D1", "D2"], teams: ["ADULTES_CADETS"] },
+  { code: "PST", label: "Pistolet Standard (25 m)", decimal: false, longue: true, discipline: "P25",
+    categories: ["C", "J", "S1", "S2", "S3", "D1", "D2"], teams: ["ADULTES_CADETS"] }
 ];
+
+// ─── Types de concours ───────────────────────────────────────────────────
+// La Coupe de l'Indre compte comme un concours de la saison (règlement des concours,
+// art. 3) mais est réservée aux tireurs du département (pas de « Hors Dépt. »).
+const CONCOURS_TYPES = {
+  societes: { label: "Concours des sociétés", horsDept: true },
+  coupe:    { label: "Coupe de l'Indre",      horsDept: false }
+};
 
 // ─── Catégories de CLASSEMENT ────────────────────────────────────────────
 // Mixtes (filles et garçons ensemble) : Poussins, Benjamins, Minimes, Cadets, Juniors.
@@ -94,29 +114,36 @@ const SERIES_RULES = [
   // { epreuves: ["PPC", "P22", "PST"],           nbSeries: 6, shots: 5  },
 ];
 
-// ─── Classement général individuel : nombre de meilleurs scores retenus ──
-// n = nombre de concours de la saison (tous les concours créés, joués ou non).
-// "longue" (épreuves 25 m et 50 m) est prioritaire sur la catégorie.
+// ─── Classement général individuel ───────────────────────────────────────
+// Règlement des concours, art. 3 : pour être classé en fin de saison, il faut avoir
+// participé à x concours ; ce même x est le nombre de meilleurs scores additionnés.
+// n = nombre de concours de la saison où la DISCIPLINE est proposée (Coupe de l'Indre incluse).
+//   Jeunes (Poussins à Cadets)         : la moitié des concours      (9 → 4)
+//   Adultes (Juniors, Séniors, Dames)  : tous les concours − 3  (10 m)
+//                                        tous les concours − 2  (25 m et 50 m)
 const BEST_SCORES_RULES = {
-  jeune:  n => Math.floor(n / 2),   // Poussins, Benjamins, Minimes, Cadets  (7 → 3)
-  adulte: n => n - 3,               // Juniors, Séniors, Dames
-  longue: n => n - 2                // Épreuves 25 m et 50 m
+  jeune:        n => Math.floor(n / 2),
+  adulte:       n => n - 3,
+  adulteLongue: n => n - 2
 };
 
 // ─── Tireurs « Hors Dépt. » ──────────────────────────────────────────────
-// false : visibles dans les résultats du concours (rang « HD ») mais exclus des
-//         classements (général et équipes).
-// true  : comptés comme les autres.
-const HORS_DEPT = { compte: false };
+// Règlement : classés dans une catégorie spécifique « Hors département » (un
+// classement par épreuve). Ils doivent avoir disputé le nombre de concours requis
+// (selon leur catégorie réelle). Ils ne comptent pas dans les classements par équipes.
+const HORS_DEPT = { label: "Hors département" };
 
 // ─── Classements par équipes de clubs ────────────────────────────────────
 // Une équipe = les 3 meilleurs scores d'un même club, dans une même ÉPREUVE
-// et un même groupe de catégories ci-dessous.
+// et un même groupe de catégories ci-dessous (les groupes possibles par épreuve
+// sont listés dans EPREUVES[].teams).
 const TEAM_GROUPS = [
   { key: "ADULTES",   label: "Adultes (Juniors, Séniors, Dames)", categories: ["J", "S1", "S2", "S3", "D1", "D2", "D3"] },
   { key: "JEUNES",    label: "Jeunes (Minimes, Cadets)",          categories: ["M", "C"] },
   { key: "BENJAMINS", label: "Benjamins",                         categories: ["B"] },
-  { key: "POUSSINS",  label: "Poussins",                          categories: ["P"] }
+  { key: "POUSSINS",  label: "Poussins",                          categories: ["P"] },
+  // Pistolet 25 m : « 3 meilleurs adultes, juniors et cadets »
+  { key: "ADULTES_CADETS", label: "Adultes, Juniors et Cadets", categories: ["C", "J", "S1", "S2", "S3", "D1", "D2", "D3"] }
 ];
 
 const TEAM_RULES = {

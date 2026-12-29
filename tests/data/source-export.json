@@ -1,0 +1,270 @@
+{
+  "seasons": {
+    "2026-2027": {
+      "concours": {
+        "C1": {
+          "config": {
+            "club": "A.S.T. BUZANCAIS",
+            "dateEnd": "",
+            "dateStart": "2026-09-05",
+            "location": "Buzancais",
+            "name": "Concours 1",
+            "order": 1,
+            "scrollSpeed": 40
+          },
+          "shooters": {
+            "-P8Ft9Sv1e_yQ7SnW2In": {
+              "category": "S2",
+              "club": "DEOLS",
+              "epreuve": "C10",
+              "firstName": "Ludovic",
+              "lastName": "VALLADE",
+              "origin": "present",
+              "score": 546,
+              "series": [
+                90.5,
+                89.2,
+                90.8,
+                92.7,
+                91.3,
+                91.5
+              ],
+              "status": "OK"
+            },
+            "-P8FtqKoDEcVT6bN8c8U": {
+              "category": "S2",
+              "club": "T.O. ISSOLDUNOIS",
+              "epreuve": "C10",
+              "firstName": "Martial",
+              "lastName": "TAVET",
+              "origin": "present",
+              "score": 515.2,
+              "series": [
+                85.6,
+                85.2,
+                88.3,
+                80.4,
+                86.8,
+                88.9
+              ],
+              "status": "OK"
+            },
+            "-P8Fu5ukceOX7_fRHqV0": {
+              "category": "S3",
+              "club": "DEOLS",
+              "epreuve": "C10",
+              "firstName": "Michel",
+              "lastName": "BAUDOIN",
+              "origin": "present",
+              "score": 547.3,
+              "series": [
+                91.3,
+                91.7,
+                90.9,
+                90.5,
+                92.1,
+                90.8
+              ],
+              "status": "OK"
+            },
+            "-P8FuJnm5FXiB5nI8-bC": {
+              "category": "D1",
+              "club": "BUZANCAIS",
+              "epreuve": "C10",
+              "firstName": "Anaëlle",
+              "lastName": "MARGOTTEAU",
+              "origin": "present",
+              "score": 419.1,
+              "series": [
+                78.2,
+                78.9,
+                76.5,
+                65.9,
+                58.9,
+                60.7
+              ],
+              "status": "OK"
+            },
+            "-P8FujCVi-a-wnPY2u2G": {
+              "category": "D2",
+              "club": "BRION",
+              "epreuve": "C10",
+              "firstName": "Sylvie",
+              "lastName": "GUIGNARD",
+              "origin": "present",
+              "score": 580,
+              "series": [
+                100.6,
+                99.8,
+                96.5,
+                90.3,
+                96.8,
+                96
+              ],
+              "status": "OK"
+            },
+            "-P8FuxxZ-XCeK81YdyLX": {
+              "category": "J",
+              "club": "DEOLS",
+              "epreuve": "C10",
+              "firstName": "Léa",
+              "lastName": "PITOIS",
+              "origin": "present",
+              "score": 566,
+              "series": [
+                98.6,
+                90.5,
+                98.5,
+                89.5,
+                90.6,
+                98.3
+              ],
+              "status": "OK"
+            },
+            "-P8FvADkJa8_WF-UQMOb": {
+              "category": "C",
+              "club": "BRION",
+              "epreuve": "C10",
+              "firstName": "Nathan",
+              "lastName": "MANDARD",
+              "origin": "present",
+              "score": 444,
+              "series": [
+                78.9,
+                79.8,
+                76.9,
+                75.4,
+                76.8,
+                56.2
+              ],
+              "status": "OK"
+            },
+            "-P8FvScIMdjXgNikLsX1": {
+              "category": "C",
+              "club": "T.O. ISSOLDUNOIS",
+              "epreuve": "C10",
+              "firstName": "Robin",
+              "lastName": "TAVET",
+              "origin": "present",
+              "score": 562.1,
+              "series": [
+                90.8,
+                90.7,
+                91.4,
+                92.5,
+                98.4,
+                98.3
+              ],
+              "status": "OK"
+            },
+            "-P8FvgGXqpbKerhQ2Bi8": {
+              "category": "P",
+              "club": "BRION",
+              "epreuve": "C10",
+              "firstName": "Antonin",
+              "lastName": "MERCIER LECOMTE",
+              "origin": "present",
+              "score": 297.9,
+              "series": [
+                87.6,
+                84.3,
+                67.8,
+                58.2,
+                0,
+                0
+              ],
+              "status": "OK"
+            }
+          }
+        },
+        "C2": {
+          "config": {
+            "club": "A.S.T. CHATEAUROUX",
+            "dateEnd": "2026-10-11",
+            "dateStart": "2026-10-10",
+            "location": "Chateauroux",
+            "name": "Concours 2",
+            "order": 2,
+            "scrollSpeed": 40
+          }
+        },
+        "C3": {
+          "config": {
+            "club": "S.T. CHABRIS",
+            "dateEnd": "",
+            "dateStart": "2026-10-25",
+            "location": "Chabris",
+            "name": "Concours 3",
+            "order": 3,
+            "scrollSpeed": 40
+          }
+        },
+        "C4": {
+          "config": {
+            "club": "PECHEREAU TIR",
+            "dateEnd": "2026-11-22",
+            "dateStart": "2026-11-20",
+            "location": "Le Pechereau",
+            "name": "Concours 4",
+            "order": 4,
+            "scrollSpeed": 40
+          }
+        },
+        "C5": {
+          "config": {
+            "club": "A.S. DEOLOISES",
+            "dateEnd": "",
+            "dateStart": "2026-12-05",
+            "location": "Déols",
+            "name": "Concours 5",
+            "order": 5,
+            "scrollSpeed": 40
+          }
+        },
+        "C6": {
+          "config": {
+            "club": "TIR BRENNOU",
+            "dateEnd": "",
+            "dateStart": "2026-12-06",
+            "location": "Mezières en Brennes",
+            "name": "Concours 6",
+            "order": 6,
+            "scrollSpeed": 40
+          }
+        },
+        "C7": {
+          "config": {
+            "club": "CDT 36",
+            "dateEnd": "2026-12-20",
+            "dateStart": "2026-12-19",
+            "location": "CNTS",
+            "name": "Coupe de l'Indre",
+            "order": 7,
+            "scrollSpeed": 40
+          }
+        }
+      },
+      "config": {
+        "active": true,
+        "label": "Saison 2026/2027"
+      }
+    }
+  },
+  "users": {
+    "codeUIDuseradmin": {
+      "email": "xxx@email.fr",
+      "role": "admin"
+    },
+    "codeUIDUsersimple": {
+      "access": {
+        "2026-2027": {
+          "C1": true,
+          "C2": true,
+          "C7": true
+        }
+      },
+      "email": "email@mail.fr",
+      "role": "concours"
+    }
+  }
+}

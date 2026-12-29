@@ -462,7 +462,7 @@
         }
 
         function newConcoursConfig(n) {
-            return { config: { name: 'Concours ' + n, order: n, dateStart: '', dateEnd: '', location: '', club: '', scrollSpeed: 40 } };
+            return { config: { name: 'Concours ' + n, order: n, type: 'societes', dateStart: '', dateEnd: '', location: '', club: '', scrollSpeed: 40 } };
         }
 
         function addConcours() {
@@ -499,8 +499,13 @@
           <span title="Laisser « au » vide pour un concours d'une seule journée">(vide = 1 jour)</span><br />
           Lieu : <input type="text" value="${esc(cfg.location || '')}" placeholder="Ville" style="width:130px;" onchange="updateField('${esc(k)}','location',this.value)">
           Club organisateur : <input type="text" value="${esc(cfg.club || '')}" style="width:170px;" onchange="updateField('${esc(k)}','club',this.value)">
-          Défilement (affichage) : <input type="number" value="${cfg.scrollSpeed || 40}" style="width:60px;" onchange="updateField('${esc(k)}','scrollSpeed',parseInt(this.value))">
-        </div>` : `<div style="font-size:.85rem; color:var(--text-light);">${esc([fmtDateRange(cfg), cfg.location, cfg.club].filter(Boolean).join(' - '))}</div>`;
+          Défilement (affichage) : <input type="number" value="${cfg.scrollSpeed || 40}" style="width:60px;" onchange="updateField('${esc(k)}','scrollSpeed',parseInt(this.value))"><br />
+          Type : <select onchange="updateField('${esc(k)}','type',this.value)">
+            ${Object.keys(CONCOURS_TYPES).map(t => `<option value="${t}" ${(cfg.type || 'societes') === t ? 'selected' : ''}>${esc(CONCOURS_TYPES[t].label)}</option>`).join('')}
+          </select><br />
+          Épreuves proposées :
+          ${EPREUVES.map(e => `<label style="white-space:nowrap; margin-right:10px;"><input type="checkbox" ${(cfg.epreuves || []).includes(e.code) ? 'checked' : ''} onchange="toggleEpreuve('${esc(k)}','${e.code}',this.checked)"> ${esc(e.label)}</label>`).join('')}
+        </div>` : `<div style="font-size:.85rem; color:var(--text-light);">${esc([concoursType({ config: cfg }).label, fmtDateRange(cfg), cfg.location, cfg.club].filter(Boolean).join(' - '))}</div>`;
                 return `<div class="etape-row">
       <div class="infos">
         <span class="pill-type etape">${esc(k)}</span>
@@ -516,6 +521,15 @@
       </div>
     </div>`;
             }).join('') || '<em style="color:var(--text-light)">Aucun concours accessible.</em>';
+        }
+
+        // Les épreuves cochées servent à compter les concours de chaque discipline (règlement, art. 3).
+        function toggleEpreuve(key, code, on) {
+            const cur = (((seasonsCache[currentSeason].concours || {})[key] || {}).config || {}).epreuves || [];
+            const set = new Set(cur.filter(Boolean));
+            on ? set.add(code) : set.delete(code);
+            const arr = EPREUVES.map(e => e.code).filter(c => set.has(c));
+            safe(db.ref(`${ROOT}/${currentSeason}/concours/${key}/config/epreuves`).set(arr.length ? arr : null));
         }
 
         function updateField(key, field, value) {

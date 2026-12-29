@@ -32,35 +32,46 @@ const RANK_COL = { label: 'Rang', align: 'center', w: 12 };
 
 // ─── Document « classement général » ─────────────────────────────────────
 // fullList : tous les concours de la saison ; upto : nombre de concours pris en compte (colonnes).
+// Pour chaque épreuve : n = nombre de concours de la DISCIPLINE dans la saison (Coupe incluse) ;
+// les x meilleurs scores sont retenus et x participations sont requises (voir config.js).
 function buildGeneralDoc(seasonLabel, fullList, upto) {
-  const nTotal = fullList.length;
-  const list = fullList.slice(0, upto == null ? nTotal : upto);
+  const nSeason = fullList.length;
+  const count = upto == null ? nSeason : upto;
+  const list = fullList.slice(0, count);
   const n = list.length;
   const last = n ? list[n - 1].key : '';
-  const heads = list.map(c => ({ label: c.key, align: 'right', w: 14 }));
+  const heads = list.map(c => ({ label: c.key, align: 'right', w: 12 }));
   const sections = [];
 
   epreuvesIn(list, true).forEach(ep => {
     const eList = withEpreuve(list, ep);
     const fmt = fmtFor(ep), el = epreuveLabel(ep);
-    const ind = buildIndividualGeneral(eList, ep, nTotal);
+    const nDisc = disciplineCount(fullList, ep);
+    const ind = buildIndividualGeneral(eList, ep, { n: nDisc, remaining: disciplineRemaining(fullList, ep, count) });
+    const hasNc = ind.some(c => c.rows.some(r => r.status === 'nc'));
 
     ind.forEach(c => {
+      const isHD = c.cat === '__HD';
       sections.push({
         epreuve: ep, epreuveLabel: el, part: PART_INDIV,
-        title: `${c.label} - total des ${bestWord(c.bestCount)}`,
+        title: isHD ? c.label : `${c.label} - total des ${bestWord(c.bestCount)}`,
         columns: [RANK_COL, { label: 'Nom Prénom' }, { label: 'Club' }, ...heads,
-          { label: `Total (${c.bestCount} meill.)`, align: 'right', w: 26 }],
+          { label: 'Part.', align: 'center', w: 13 }, { label: isHD ? 'Total' : `Total (${c.bestCount})`, align: 'right', w: 22 }],
         rows: c.rows.map(r => [
-          { t: r.rank, s: 'rank' }, displayName(r), r.club,
+          { t: r.rank, s: 'rank' }, displayName(r) + (isHD ? ` (${r.category})` : ''), r.club,
           ...r.scores.map((v, i) => v === null ? { t: '-', s: 'dim' } : { t: fmt(v), s: r.counted[i] ? 'counted' : 'dim' }),
-          { t: fmt(r.total), s: 'total' }
+          { t: `${r.nb}/${r.required}`, s: r.status === 'ok' ? '' : 'dim' },
+          { t: fmt(r.total), s: r.status === 'nc' ? 'dim' : 'total' }
         ]),
-        note: `Saison de ${nTotal} concours : ${c.bestCount === 1 ? 'le meilleur score est retenu' : 'les ' + c.bestCount + ' meilleurs scores sont retenus'} (en gras) ; les autres sont grisés.`
+        note: (isHD
+          ? 'Tireurs hors département : classés à part, selon le nombre de concours requis pour leur catégorie. '
+          : `${nDisc} concours de la discipline dans la saison (Coupe de l'Indre incluse) : ${c.bestCount} participation${c.bestCount > 1 ? 's' : ''} requise${c.bestCount > 1 ? 's' : ''} pour être classé ; ` +
+            `${c.bestCount === 1 ? 'le meilleur score est retenu' : 'les ' + c.bestCount + ' meilleurs scores sont retenus'} (en gras), les autres sont grisés. `) +
+          'Part. = participations / requises' + (hasNc ? ' ; NC = non classé (nombre de concours requis plus atteignable).' : '. Classement provisoire tant que le nombre requis n\'est pas atteint.')
       });
     });
 
-    buildTeamGeneral(eList, ind).forEach(t => {
+    buildTeamGeneral(eList, ind, ep).forEach(t => {
       if (!t.rows.length) return;
       const size = TEAM_RULES.size;
       const incompleteNote = TEAM_RULES.requireComplete
@@ -68,7 +79,7 @@ function buildGeneralDoc(seasonLabel, fullList, upto) {
       if (t.mode === 'cumul') {
         sections.push({
           epreuve: ep, epreuveLabel: el, part: PART_TEAM, title: t.group.label,
-          columns: [RANK_COL, { label: 'Club' }, ...heads, { label: 'Total', align: 'right', w: 24 }],
+          columns: [RANK_COL, { label: 'Club' }, ...heads, { label: 'Total', align: 'right', w: 22 }],
           rows: t.rows.map(r => [
             { t: r.rank, s: 'rank' }, r.club,
             ...r.cells.map(c => !c ? { t: '-', s: 'dim' }
@@ -81,7 +92,7 @@ function buildGeneralDoc(seasonLabel, fullList, upto) {
       } else {
         sections.push({
           epreuve: ep, epreuveLabel: el, part: PART_TEAM, title: t.group.label,
-          columns: [RANK_COL, { label: 'Club' }, { label: 'Tireurs retenus' }, { label: 'Total', align: 'right', w: 24 }],
+          columns: [RANK_COL, { label: 'Club' }, { label: 'Tireurs retenus' }, { label: 'Total', align: 'right', w: 22 }],
           rows: t.rows.map(r => [{ t: r.rank, s: 'rank' }, r.club, teamMembersText(r.members, fmt),
             { t: r.counts ? fmt(r.total) : '-', s: 'total' }]),
           note: `Total des ${size} meilleurs tireurs du club d'après le classement général individuel.` + incompleteNote
@@ -109,6 +120,7 @@ function buildConcoursDoc(seasonLabel, c) {
     const fmt = fmtFor(ep), el = epreuveLabel(ep);
 
     rankConcoursIndividual(eShooters, ep).forEach(g => {
+      const isHD = g.cat === '__HD';
       const serCols = Array.from({ length: g.nbSeries }, (_, i) => ({ label: 'S' + (i + 1), align: 'right', w: 14 }));
       sections.push({
         epreuve: ep, epreuveLabel: el, part: PART_INDIV, title: g.label,
@@ -117,18 +129,17 @@ function buildConcoursDoc(seasonLabel, c) {
         rows: g.rows.map(r => {
           const show = resultClass(r) <= 1;   // OK ou HM/DNF : on affiche les séries
           return [
-            { t: r.rank, s: 'rank' }, displayName(r) + (r.origin === 'hors' ? ' (hors dépt.)' : ''), r.club || '-',
+            { t: r.rank, s: 'rank' }, displayName(r) + (isHD ? ` (${r.category})` : ''), r.club || '-',
             ...serCols.map((_, i) => ({ t: show && r.seriesList[i] > 0 ? fmt(r.seriesList[i]) : '-', s: show && r.seriesList[i] > 0 ? '' : 'dim' })),
             { t: show && r.total > 0 ? fmt(r.total) : '-', s: 'total' }
           ];
         }),
-        note: g.rows.some(r => r.rank === 'HD')
-          ? 'HD = tireur hors département : non classé. Départage : dernière série, puis séries précédentes.'
-          : 'Départage : dernière série, puis séries précédentes ; à égalité complète, même position.'
+        note: (isHD ? 'Tireurs hors département : classés à part, toutes catégories confondues. ' : '') +
+          'Départage : dernière série, puis séries précédentes ; à égalité complète, même position.'
       });
     });
 
-    buildTeamsForConcours(eShooters).forEach(t => {
+    buildTeamsForConcours(eShooters, ep).forEach(t => {
       if (!t.rows.length) return;
       sections.push({
         epreuve: ep, epreuveLabel: el, part: PART_TEAM, title: t.group.label,
