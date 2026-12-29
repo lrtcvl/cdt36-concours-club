@@ -108,9 +108,9 @@ const CATEGORIES = [
 //
 // ⚠️ VALEURS PAR DÉFAUT : 4 séries de 10 coups pour tout le monde.
 // Exemples à décommenter / adapter :
-const SERIES_DEFAULT = { nbSeries: 4, shots: 10 };
+const SERIES_DEFAULT = { nbSeries: 6, shots: 10 }; // Lors de la mise en prod passer à 4
 const SERIES_RULES = [
-  //{ epreuves: ["C10"], categories: ["P", "B", "M"], nbSeries: 4, shots: 10 },
+  { epreuves: ["C10"], categories: ["P", "B", "M"], nbSeries: 4, shots: 10 },
   { epreuves: ["PPC", "P22", "PST", "P50", "C50"],  nbSeries: 3, shots: 10  },
 ];
 
